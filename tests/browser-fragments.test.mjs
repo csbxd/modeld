@@ -176,3 +176,81 @@ test('WebM excludes encrypted tracks, extra tracks, lacing and non-key clusters'
     assert.equal(p.received.length, 0);
   }
 });
+
+const lookahead = globalThis.modeldFragmentLookahead;
+
+test('ISO BMFF lookahead adds exactly the following sync sample, preserving PTS and the original bytes', () => {
+  for (const [codec, high, cts, extended] of [
+    ['av01',0,undefined,false], ['avc1',0,undefined,true], ['av01',1,[8,8],false], ['avc1',1,[-5,-5],false]
+  ]) {
+    const p = parser(), init = mp4Init({codec});
+    const a = part({time:5000, high, cts}), b = part({time:5080, high, cts, extended});
+    p.append(join(init, a, b), 1.25);
+    const [first, second] = p.received;
+    const track = {};
+    const joined = lookahead({...first, track}, {...second, track});
+    assert.deepEqual(Buffer.from(joined.subarray(0, first.data.length)), join(init, a));
+    assert.deepEqual(Buffer.from(joined.subarray(-4)), u32(1));
+    assert.ok(joined.length < first.data.length + second.data.length);
+    const check = parser();
+    assert.ok(check.append(joined,1.25));
+    assert.deepEqual(check.received.map(row => row.samples),[2,1]);
+    assert.equal(check.received[1].start, second.start);
+    assert.ok(Math.abs(check.received[1].end - second.start - .04) < 1e-8);
+    assert.deepEqual(Buffer.from(second.data), join(init,b));
+  }
+});
+
+test('WebM lookahead copies only the key block for SimpleBlock and BlockGroup', () => {
+  for (const group of [false,true]) {
+    const p = parser('video/webm');
+    p.append(join(webmInit(),cluster(1000),cluster(1080,{group})));
+    const joined = lookahead(...p.received);
+    const verify = parser('video/webm');
+    assert.ok(verify.append(joined));
+    assert.deepEqual(verify.received.map(row => row.samples),[2,1]);
+    assert.equal(verify.received[1].start,p.received[1].start);
+    assert.ok(Math.abs(verify.received[1].end-1.12) < 1e-9);
+  }
+});
+
+test('lookahead falls back unchanged across source, time, track, offset or sample-description changes', () => {
+  const p = parser();
+  const init = mp4Init(), next = part({time:5080});
+  p.append(join(init,part(),next,part({time:5160})));
+  const [first,second,third] = p.received;
+  const other = parser();
+  other.append(join(init,next));
+  assert.equal(lookahead(first), first.data);
+  assert.equal(lookahead(first,third), first.data);
+  assert.equal(lookahead(first,other.received[0]), first.data);
+  assert.equal(lookahead(first,{...second,track:{}}), first.data);
+  assert.equal(lookahead(first,{...second,offset:3}), first.data);
+  assert.equal(lookahead(first,{...second,start:0}), first.data);
+  assert.equal(lookahead(first,{...second,data:second.data.slice()}), first.data);
+  const alternate = mp4Init();
+  alternate[11] ^= 1;
+  p.append(join(alternate,next));
+  assert.equal(lookahead(first,p.received.at(-1)), first.data);
+  p.reset();
+  p.append(join(init,next));
+  assert.equal(lookahead(first,p.received.at(-1)), first.data);
+  const webm = parser('video/webm');
+  webm.append(join(webmInit(),cluster(1000),cluster(1080,{flags:136})));
+  assert.equal(lookahead(...webm.received), webm.received[0].data);
+});
+
+test('the 16 MiB fragment limit includes lookahead bytes and both container headers', () => {
+  const p = parser();
+  p.append(mp4Init());
+  const bytes = Buffer.alloc(65536);
+  for (const [time,size] of [[5000,8*1024*1024-512],[5080,1024]]) {
+    const prefix = part({time,size}).subarray(0,-8);
+    prefix.writeUInt32BE(size*2+8,prefix.length-8);
+    assert.ok(p.append(prefix));
+    for (let remain = size*2; remain > 0; remain -= bytes.length)
+      assert.ok(p.append(bytes.subarray(0,remain)));
+  }
+  assert.equal(p.received.length,2);
+  assert.equal(lookahead(...p.received),p.received[0].data);
+});

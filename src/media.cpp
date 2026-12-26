@@ -580,7 +580,9 @@ struct MediaStream::Impl {
                         : timestamp * av_q2d(input->streams[stream]->time_base) - origin;
         if (source_cadence && timestamp != AV_NOPTS_VALUE) {
             const double tick = av_q2d(input->streams[stream]->time_base);
-            out->time = video_offset + source_time(out->time - video_offset, source_cadence, tick);
+            out->time = fragment ? fragment_time(timestamp * tick, origin, source_cadence, tick)
+                                 : video_offset +
+                                       source_time(out->time - video_offset, source_cadence, tick);
         }
         sws = sws_getCachedContext(
             sws, info.width, info.height, static_cast<AVPixelFormat>(frame->format), info.width,

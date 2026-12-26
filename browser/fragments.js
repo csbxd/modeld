@@ -3,6 +3,9 @@
 (() => {
   if (globalThis.modeldFragmentParser) return;
   const LIMIT = 16 * 1024 * 1024, INIT_LIMIT = 1024 * 1024, MAX_SAMPLES = 4096;
+  // Metadata follows the parser's original byte array across shallow cache
+  // copies. It holds no media payload and expires when that array is evicted.
+  const links = new WeakMap();
   function check(condition) {
     if (!condition) throw Error('Unsupported media fragment');
   }
@@ -81,7 +84,7 @@
   }
 
   function mp4Range(bytes, track) {
-    const traf = boxes(one(boxes(bytes), 'traf'));
+    const movie = boxes(bytes), traf = boxes(one(movie, 'traf'));
     const tfhd = view(one(traf, 'tfhd')), tfdt = view(one(traf, 'tfdt'));
     const flags = tfhd.getUint32(0), version = tfdt.getUint8(0);
     // No absolute base-data-offset, external sample descriptions or empty runs.
@@ -90,7 +93,8 @@
     const field = (bit, fallback) => flags & bit ? tfhd.getUint32((pos += 4) - 4) : fallback;
     check(field(2, 1) === 1);
     const duration = field(8, track.duration), size = field(16, track.size), defaults = field(32, track.flags);
-    let dts = (version ? Number(tfdt.getBigUint64(4)) : tfdt.getUint32(4)) - track.edit;
+    const base = version ? Number(tfdt.getBigUint64(4)) : tfdt.getUint32(4);
+    let dts = base - track.edit, key;
     let start = Infinity, end = -Infinity, samples = 0, dataOffset = 0, dataSize = 0, sync = false;
     for (const {id, body} of traf) {
       if (id !== 'trun') continue;
@@ -109,9 +113,13 @@
         const length = flags & 0x200 ? next() : size;
         const sampleFlags = flags & 0x400 ? next() : i ? defaults : first;
         const cts = flags & 0x800 ? next() : 0;
-        const pts = dts + (flags >>> 24 ? cts | 0 : cts);
+        const composition = flags >>> 24 ? cts | 0 : cts;
+        const pts = dts + composition;
         check(delta && length && Number.isSafeInteger(pts + delta));
-        if (!samples) sync = !(sampleFlags & 0x10000) && ((sampleFlags >>> 24) & 3) !== 1;
+        if (!samples) {
+          sync = !(sampleFlags & 0x10000) && ((sampleFlags >>> 24) & 3) !== 1;
+          key = {pts, delta, length, sampleFlags, composition};
+        }
         start = Math.min(start, pts);
         end = Math.max(end, pts + delta);
         dts += delta;
@@ -121,7 +129,11 @@
       check(cursor === run.byteLength);
     }
     check(samples && dataOffset && dataSize <= LIMIT);
-    return {start: start / track.scale, end: end / track.scale, samples, dataOffset, dataSize, sync};
+    const mfhd = optional(movie, 'mfhd');
+    const link = sync && key.pts === start && mfhd?.length === 8 && movie.length === 2 &&
+      traf.every(entry => ['tfhd', 'tfdt', 'trun'].includes(entry.id))
+      ? {id:track.id, sequence:view(mfhd).getUint32(4), base, next:dts + track.edit, dataOffset, key} : null;
+    return {start: start / track.scale, end: end / track.scale, samples, dataOffset, dataSize, sync, link};
   }
 
   function mp4() {
@@ -212,7 +224,7 @@
   }
   function webmRange(bytes, track, scale) {
     const cluster = elements(bytes), base = uint(one(cluster, 0xe7));
-    let samples = 0, start = Infinity, last = -Infinity, tail = 0, sync = false;
+    let samples = 0, start = Infinity, last = -Infinity, tail = 0, sync = false, key;
     for (const {id, body} of cluster) {
       if (id !== 0xa3 && id !== 0xa0) continue;
       const group = id === 0xa0 ? elements(body) : null;
@@ -222,7 +234,11 @@
       const pts = base + view(block).getInt16(number.width);
       const flags = block[number.width + 2];
       check(!(flags & 6) && Number.isSafeInteger(pts) && samples < MAX_SAMPLES); // no lacing
-      if (!samples) sync = group ? !group.some(entry => entry.id === 0xfb) : !!(flags & 0x80);
+      if (!samples) {
+        sync = group ? !group.some(entry => entry.id === 0xfb) : !!(flags & 0x80);
+        if (sync && !(flags & 8) && (!group || group.every(entry => [0xa1, 0x9b].includes(entry.id))))
+          key = {pts, id, pos:body.byteOffset - bytes.byteOffset, length:body.length};
+      }
       start = Math.min(start, pts);
       if (pts >= last) {
         last = pts;
@@ -233,7 +249,8 @@
     }
     if (!tail && samples > 1) tail = (last - start) * scale / (samples - 1);
     check(samples && tail);
-    return {start: start * scale, end: last * scale + tail, samples, sync};
+    const link = key?.pts === start ? {base, scale, key} : null;
+    return {start: start * scale, end: last * scale + tail, samples, sync, link};
   }
   function webm() {
     let ebml, info, init, scale, track, cursor = 0;
@@ -288,30 +305,100 @@
           ebml = info = null;
         } else if (id === CLUSTER && init) {
           const range = webmRange(body, track, scale);
+          if (range.link) range.link.key.pos += header;
           if (range.sync) send(range, track.codec, init, bytes);
         }
       }
     };
   }
 
+  // One additional source frame lets RIFE compute the interval between two
+  // GOPs. Keep the requested output range unchanged. No sample is re-encoded.
+  function mp4Key(data, link) {
+    const {base, id, sequence, key, dataOffset, init} = link;
+    const {delta, length, sampleFlags, composition} = key;
+    const wide = base > 0xffffffff;
+    const tfdt = wide ? 20 : 16, trun = composition ? 36 : 32;
+    const traf = 8 + 16 + tfdt + trun, moof = 8 + 16 + traf;
+    const prefix = new Uint8Array(moof + 8), header = view(prefix);
+    let cursor = 0;
+    function write(...values) {
+      for (const value of values) {
+        if (typeof value === 'string') {
+          for (const c of value) prefix[cursor++] = c.charCodeAt(0);
+        } else {
+          header.setUint32(cursor, value);
+          cursor += 4;
+        }
+      }
+    }
+    write(moof, 'moof', 16, 'mfhd', 0, sequence, traf, 'traf', 16, 'tfhd', 0x020000, id);
+    write(tfdt, 'tfdt', wide ? 0x01000000 : 0);
+    if (wide) write(Math.floor(base / 2 ** 32));
+    write(base);
+    const flags = 0x701 | (composition ? 0x800 : 0) | (composition < 0 ? 0x01000000 : 0);
+    write(trun, 'trun', flags, 1, moof + 8, delta, length, sampleFlags);
+    if (composition) write(composition);
+    write(8 + length, 'mdat');
+    check(cursor === prefix.length && init + dataOffset + length <= data.length);
+    return [prefix, data.subarray(init + dataOffset, init + dataOffset + length)];
+  }
+
+  function webmKey(data, {base, init, key}) {
+    // Cluster and Block lengths are bounded by LIMIT, fitting a 4-byte VINT.
+    const size = value => [0x10, value >>> 16, value >>> 8, value];
+    const time = new Uint8Array(8);
+    view(time).setBigUint64(0, BigInt(base));
+    const prefix = Uint8Array.of(0x1f, 0x43, 0xb6, 0x75, ...size(15 + key.length),
+      0xe7, 0x88, ...time, key.id, ...size(key.length));
+    check(init + key.pos + key.length <= data.length);
+    return [prefix, data.subarray(init + key.pos, init + key.pos + key.length)];
+  }
+
+  globalThis.modeldFragmentLookahead = (part, next) => {
+    const data = part?.data;
+    try {
+      const a = links.get(data), b = links.get(next?.data);
+      if (!a || !b || a.owner !== b.owner || part.track !== next.track || a.init !== b.init ||
+          a.offset !== b.offset || a.start !== part.start || a.end !== part.end || a.offset !== part.offset ||
+          b.start !== next.start || b.end !== next.end || b.offset !== next.offset ||
+          a.length !== data.length || b.length !== next.data.length ||
+          data.length + b.key.length > LIMIT) return data;
+      const mp4 = a.type === 'video/mp4';
+      if (mp4 && (a.id !== b.id || a.next !== b.base)) return data;
+      if (Math.abs(a.end - b.start) > (mp4 ? 1e-7 : Math.min(.002, a.scale + 1e-7))) return data;
+      for (let i = 0; i < a.init; ++i) if (data[i] !== next.data[i]) return data;
+      return concat(data, ...(mp4 ? mp4Key(next.data, b) : webmKey(next.data, b)));
+    } catch {
+      return data;
+    }
+  };
+
   globalThis.modeldFragmentParser = (mime, emit) => {
     const type = String(mime).split(';')[0].trim().toLowerCase();
     const parser = type === 'video/mp4' ? mp4() : type === 'video/webm' ? webm() : null;
-    let buffer = new Uint8Array(0), used = 0, offset = 0;
+    let buffer = new Uint8Array(0), used = 0, offset = 0, owner = {};
     function reset(keepInit = false) {
       parser?.reset(keepInit);
+      if (!keepInit) owner = {};
       buffer = new Uint8Array(0);
       used = 0;
     }
     function send(range, codec, ...parts) {
       const {start, end, samples} = range;
       check(Number.isFinite(start + offset) && Number.isFinite(end + offset) && end > start && end - start <= 16);
-      emit({data: concat(...parts), start: start + offset, end: end + offset, offset, samples, codec});
+      const data = concat(...parts);
+      const part = {data, start: start + offset, end: end + offset, offset, samples, codec};
+      if (range.link) links.set(data, {
+        ...range.link, owner, type, init:parts[0].length, length:data.length,
+        start:part.start, end:part.end, offset
+      });
+      emit(part);
     }
     function append(chunk, timestampOffset = 0) {
       if (!parser) return false;
       try {
-        check(Number.isFinite(timestampOffset));
+        check(Number.isFinite(timestampOffset) && (ArrayBuffer.isView(chunk) || chunk instanceof ArrayBuffer));
         if (timestampOffset !== offset) {
           if (used) reset(true);
           offset = timestampOffset;

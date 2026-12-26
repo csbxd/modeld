@@ -74,4 +74,16 @@ inline double source_time(double observed, double fps, double tick) {
         return nominal;
     return observed;
 }
+// A WebM window can start on a rounded millisecond. Two independently
+// rounded timestamps may differ from the true delta by almost a full tick.
+// Snap only when both absolute timestamps match their own cadence, otherwise
+// preserve the existing relative-time rule (edit offsets and VFR).
+inline double fragment_time(double pts, double origin, double fps, double tick) {
+    const double base = source_time(origin, fps, tick);
+    const double absolute = source_time(pts, fps, tick);
+    const auto on_grid = [fps](double t) { return std::abs(t * fps - std::round(t * fps)) < 1e-7; };
+    if (fps > 0 && on_grid(base) && on_grid(absolute))
+        return absolute - base;
+    return source_time(pts - origin, fps, tick);
+}
 } // namespace modeld

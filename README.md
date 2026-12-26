@@ -1,16 +1,16 @@
-# modeld 2.1
+# modeld 2.2
 
-通过远端 GPU 为 mpv 提供 **RIFE 4.26 Heavy FP32** 插帧。控制与调度使用 Rust，视频处理使用 C++/CUDA，mpv 接入使用原生 C 插件。生产程序无需 Python 或 VapourSynth。
+在 B 站原播放器或 mpv 中使用远端 GPU 做 **RIFE 4.26 Heavy FP32 插帧**。2.2 支持 60 和 120 FPS 两档，在原生分辨率推理，保留音轨。Rust 负责调度，C++、CUDA、TensorRT-RTX 和 NVENC 负责视频处理，运行时无需 Python 或 VapourSynth。
 
-2.0 重新设计了协议、会话生命周期和播放器状态管理，只提供完整主媒体：**60 fps 插帧画面 + 原音轨 + 内封字幕**。两端使用同一套 `/api/v2` 接口和 JSON 时间轴，旧 API 与纯视频输出已移除。[接口文档](docs/api.md)、[模块与设计约束](docs/architecture.md)、[真实 GPU 与播放器验证](docs/validation-2.0.0.json)、[两端安装与正式服务验证](docs/validation-2.0.0-installed.json)。
+## B 站浏览器
 
-## 浏览器内播放
+先选原视频的清晰度和音轨，在同一个**清晰度菜单**选择 **60 FPS 插帧** 或 **120 FPS 插帧**。准备期间原视频继续播放。切回任意原生清晰度即可关闭，快捷键为 **Alt+Shift+I**。只使用当前账号实际选中的视频和音轨。点击扩展图标可查看缓冲和掉帧计数。
 
-[浏览器扩展](docs/browser.md)可在 B 站原播放器内补到 60 fps，并提供服务、缓冲、缓存与编码画质设置。安装 `www-plugins/modeld-browser::gentoo-cs`，浏览器扩展会复用本机连接配置。原 mpv 功能继续保留。
+浏览器扩展复用本机连接配置。见[安装与播放设置](docs/browser.md)、[二倍速播放诊断](docs/playback-diagnostics.md)和[真实网页验证](docs/validation-2.2.0-browser.json)。
 
 ## mpv 播放
 
-打开视频后按 **Ctrl+Shift+i** 开启，再按恢复原视频。准备期间原视频继续播放，再次按键可取消。新文件默认关闭插帧，日式 2D 动漫保持原视频即可。
+打开视频后按 **Ctrl+Shift+i** 开启，再按恢复原视频。59.94 或 60 FPS 片源自动使用 120 FPS 档，其他常见片源使用 60 FPS 档。准备期间原视频继续播放，再次按键可取消。新文件默认关闭插帧。
 
 开启后，s8030 读取网站原片源和分离音轨，asa 接收完整处理后的主媒体。音轨、字幕与附件直接复制。mpv 自己处理前向缓存、后向定位与数据不足时的缓冲等待；插件不改动用户暂停状态，也不修改 mpv 源码。
 
@@ -23,15 +23,17 @@
 Gentoo ebuild 位于 [gentoo-cs](https://github.com/csbxd/gentoo-cs)。
 
 ```sh
+# 在 GPU 服务器安装或升级
 emerge --ask app-misc/modeld::gentoo-cs
-emerge --ask media-plugins/mpv-modeld::gentoo-cs
+# 在播放端按需安装浏览器扩展和 mpv 插件
+emerge --ask www-plugins/modeld-browser::gentoo-cs media-plugins/mpv-modeld::gentoo-cs
 ```
 
 服务端：使用 [server.example.json](config/server.example.json) 配置 `/etc/modeld/server.json`，把 `listen` 改为 NetBird 地址，启用 systemd 或 OpenRC 的 `modeld`。Portage 管理 SDK、模型权重、服务账号和服务定义；`/etc/modeld/api.token` 在首次安装时生成，升级保留。首次启动预热 1920×1080 模型，`GET /healthz` 返回 ready 后可用。
 
 客户端：把 [client.example.json](config/client.example.json) 保存为 `~/.config/modeld/client.json`，配置 `endpoint` 和私有 `token_file`，文件权限设为 0600。`connect_address` 可指定实际 NetBird IP，保留 HTTP Host、TLS SNI 和证书校验使用的域名；`source_bind` 默认自动选择 NetBird 地址。
 
-将 `/usr/lib64/mpv/scripts/modeld.so` 链接到 `~/.config/mpv/scripts/modeld.so`，重开 mpv。2.0 要求匹配的新客户端、服务端和配置结构；部署时一次性迁移配置，程序不包含旧协议适配。
+将 `/usr/lib64/mpv/scripts/modeld.so` 链接到 `~/.config/mpv/scripts/modeld.so`，重开 mpv。先升级 GPU 服务端，再升级播放端。2.1 的连接配置可继续使用，120 FPS 需要 2.2 或以上版本。
 
 ## 管理
 
@@ -57,9 +59,15 @@ modelctl log-path
 
 ## 画质与范围
 
-当前模型为 RIFE 4.26 Heavy FP32，TensorRT-RTX 后端，禁用 TF32，CUDA Graph 双流处理。支持原生偶数尺寸、最长边不超过 1920、最短边不超过 1080、低于 60 fps 的可定位 SDR 媒体，固定输出 60 fps。AV1 输入使用 FFmpeg libdav1d。
+支持原生偶数尺寸、最长边不超过 1920、最短边不超过 1080、最高 60 FPS 的可定位 SDR 文件。原始帧率必须低于目标档位。常见 29.97 和 59.94 FPS 片源在对应两倍帧率档按 60000/1001 和 120000/1001 输出，时间轴跟随原片。AV1 输入使用 FFmpeg libdav1d。
 
-默认传输为 8 位 HEVC NVENC、QP 18，视频编码有损；音轨保持原编码。服务端可选择 HEVC/H.264 和 QP。网络、编码与解码共同影响播放，输出格式为 60 fps 不代表任意片源都能端到端实时。HDR、4K、直播、DRM、多段拼接输入、超分与 LLM 尚未提供。
+GPU 保留 4.26 Heavy 原始 FP32 权重并关闭 TF32。分离 RGB 和特征图的采样，跳过后续运算用不到的坐标和通道。原帧不占推理流，相邻帧复用上传缓存。解码、GPU 计算和编码可以重叠。具体实现见[架构](docs/architecture.md)、[API](docs/api.md)和[逐帧验证](benchmarks/rife/README.md)。
+
+浏览器默认用 AV1 VBR 12/18 Mbps，也可选 H.264 QP 18。mpv 默认传输为 HEVC QP 18。视频编码仍有损，升帧率后固定每秒码率由更多帧共享。扩展不会为追赶播放时钟偷偷调低模型精度、分辨率或编码配置。音轨在支持的封装内直接复制。
+
+[GPU 逐帧对照](benchmarks/rife/results/2026-12-26/README.md)覆盖 224 张模型浮点输出和 280 张 NV12 视频帧，均与 2.1.7 逐字节一致。在 s8030 上用 20 秒运动测试图循环 15 次，将 5 分钟 1080p60 片源转成 120 FPS AV1，服务器平均输出 140.79 帧/秒，Mac 通过 NetBird 平均收到 140.32 帧/秒。这里测到客户端收到分段为止，解码、合成与显示请看[播放诊断](docs/playback-diagnostics.md)。
+
+实时性取决于每秒需要生成多少帧、输入解码、服务器负载、网络和播放设备。60→120 和 30→60 后以二倍速观看都需要每秒约 60 次推理。24→60 在二倍速时约需 96 次，30→120 在正常速度下约需 90 次。选择 120 FPS 不保证所有片源和倍速都能实时播放。见[完整验证记录](docs/validation-2.2.0.json)。暂不支持 HDR、4K、直播、DRM、多段拼接输入、超分与 LLM。
 
 模型来自 [vs-mlrt external models](https://github.com/AmusementClub/vs-mlrt/releases/tag/external-models)，SHA-256：
 
@@ -74,12 +82,13 @@ modelctl log-path
 ```sh
 cargo test --locked -p modeld-protocol
 
-cmake -S . -B build-client -G Ninja -DMODELD_SERVER=OFF
+cmake -S . -B build-client -G Ninja -DMODELD_SERVER=OFF -DMODELD_BROWSER=ON
 cmake --build build-client
 ctest --test-dir build-client --output-on-failure
+MODELD_BROWSER_HOST="$PWD/build-client/modeld-browser-host" node --test tests/*.test.mjs
 
 cmake -S . -B build-server -G Ninja -DMODELD_CLIENT=OFF \
-  -DMODELD_SERVER=ON -DCMAKE_CUDA_COMPILER=/opt/cuda/bin/nvcc \
+  -DMODELD_SERVER=ON -DBUILD_TESTING=OFF -DCMAKE_CUDA_COMPILER=/opt/cuda/bin/nvcc \
   -DCMAKE_CUDA_ARCHITECTURES=89
 cmake --build build-server
 MODELD_NATIVE_LIB_DIR="$PWD/build-server" cargo test --locked
@@ -87,6 +96,17 @@ MODELD_NATIVE_LIB_DIR="$PWD/build-server" cargo clippy --locked --all-targets --
 MODELD_NATIVE_LIB_DIR="$PWD/build-server" cargo build --locked --release
 ```
 
-服务端始终链接实际原生后端。协议 crate 可在无 GPU 的机器测试；服务端路由、取消和调度测试使用测试专用 renderer，不构成生产回退。
+只构建服务端时可关闭 CMake 测试。若要在服务端运行 CTest，请安装启用了 SSL 的 cpp-httplib 开发包并将 `BUILD_TESTING` 设为 `ON`。Rust 服务端始终链接实际原生后端。协议 crate 可在无 GPU 的机器测试。路由、取消和调度测试使用测试专用 renderer。
 
 `tests/native-api.mjs` 连接独立的实际 GPU 测试 API，验证超时、取消、原生音视频、音频备用源与竖屏。`tests/main-media.mjs` 使用真实渲染后的 12 秒夹具，主动阻塞后续分段，检查 mpv 缓冲等待、时钟停住、用户暂停值、缓存定位、被删除的 ASS、播放列表和开关复用。Node.js 仅用于手工集成测试。用 `bash tests/create-fixtures.sh 新目录` 生成夹具；`native-api.mjs` 的 `probes` 阶段使用 3 秒取源预算，`media` 阶段使用正常的 30 秒预算。`modeld --check-config FILE` 可在加载 GPU 之前校验服务端配置和凭据。
+
+`bash tests/create-rate-fixtures.sh 新目录` 生成 20 秒的 1080p60 和 30 FPS 整数及分数帧率测试视频、独立 AAC 音轨。用测试服务可读的私有 HTTP Range 源提供这些文件，再运行 `node tests/high-fps.mjs API TOKEN_FILE SOURCE_ORIGIN RESULT_DIRECTORY`。脚本校验实际解码时间、逐帧 PTS、分段关键帧、音频连续性、冷定位、推理计数和 MIME，并分别报告服务端渲染与客户端到达速度。结果目录含测试片和逐段时序。请使用独立实例和没有其他 GPU 作业的环境测速。
+
+`bash tests/create-seek-fixtures.sh 新目录` 配合 `node tests/seek-timeline.mjs API TOKEN_FILE SOURCE_ORIGIN RESULT_DIRECTORY` 验证短片、毫秒时间戳及分段边界上的音轨。使用 2 秒分段。
+
+要做 5 分钟的 1080p60→120 持续测试，在已生成码率测试文件的目录中准备 300 秒视频和独立音轨。下例只拼接原有视频码流。将两个文件放到同一测试源，运行 `node tests/continuous-120.mjs API TOKEN_FILE SOURCE_ORIGIN REPORT.json`。脚本记录每段生成和到达时间，验证 36,000 张输出帧及 17,999 次中间帧推理。
+
+```sh
+ffmpeg -v error -n -stream_loop 14 -i test60.mp4 -map 0:v:0 -an -c copy -movflags +faststart long60.mp4
+ffmpeg -v error -n -f lavfi -i 'sine=frequency=650:sample_rate=48000:duration=300' -vn -c:a aac -b:a 192k -use_editlist 0 -movflags +faststart longaudio.m4a
+```

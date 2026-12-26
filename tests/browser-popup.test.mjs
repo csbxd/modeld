@@ -64,7 +64,7 @@ async function popup(t, options = {}) {
       create:() => windows.push('tab')
     },
     runtime:{
-      getManifest:() => ({version:options.extensionVersion || '2.2.2'}),
+      getManifest:() => ({version:options.extensionVersion || '2.3.1'}),
       openOptionsPage:() => windows.push('options'),
       async sendMessage(request) {
         messages.push(structuredClone(request));
@@ -307,9 +307,9 @@ test('the service shortcut scrolls the one form without changing or saving a dra
   assert.equal(ids.buffer.value,'24');
 });
 
-test('all twelve settings share one scroller, outside the save bar, with no codec-dependent hiding', async t => {
+test('all playback, site and connection settings share one scroller, outside the save bar, with no codec-dependent hiding', async t => {
   const {ids,document,groups,edit,click,types} = await popup(t);
-  assert.equal(ids.version.textContent,'扩展 2.2.2');
+  assert.equal(ids.version.textContent,'扩展 2.3.1');
   assert.doesNotMatch(html, /role="tab|<details|aria-expanded|<dialog/);
   assert.doesNotMatch(read('popup.js'), /window\.location|location\.href/);
   assert(ids.fields.parents.includes(ids.scroll));
@@ -318,7 +318,7 @@ test('all twelve settings share one scroller, outside the save bar, with no code
   assert.deepEqual(groups.codec.map(input => input.value), ['av1','h264']);
   for (const codec of ['h264','av1']) {
     edit('codec',codec);
-    const fields = ['av1-target-bitrate','av1-max-bitrate','qp','buffer','back','cache','auto','endpoint','connect','token'];
+    const fields = ['universal','youtube','av1-target-bitrate','av1-max-bitrate','qp','buffer','back','cache','auto','endpoint','connect','token'];
     for (const input of [...groups.fps,...groups.codec,...fields.map(id => ids[id])]) {
       assert(input.parents.includes(ids.fields),input.id || input.name);
       assert(!input.hidden && !input.locked && !input.parents.some(p => p.hidden),input.id || input.name);
@@ -338,10 +338,13 @@ test('all twelve settings share one scroller, outside the save bar, with no code
   assert.deepEqual(types(),['config.get']);
 });
 
-test('service and extension versions are distinct, and an unconfigured host shows the service fields', async t => {
+test('an unconfigured host keeps site switches in view and provides a direct service shortcut', async t => {
   const {ids,document,edit,click} = await popup(t, {
     extensionVersion:'3.4.5',service:{configured:false,endpoint:'https://gpu.example',connect_address:''}
   });
+  assert.equal(ids.service.scroll,undefined);
+  assert.match(ids.result.textContent,/服务连接/);
+  await click('jump');
   assert.equal(ids.service.scroll,'start');
   assert.equal(document.activeElement,ids.endpoint);
   edit('token','new mock credential string above 32 characters');
@@ -349,4 +352,14 @@ test('service and extension versions are distinct, and an unconfigured host show
   assert.match(ids.connection.textContent,/v2\.2\.1/);
   assert.equal(ids.version.textContent,'扩展 3.4.5');
   assert.equal(ids.token.value,'');
+});
+
+test('the universal switch is the first setting in the popup, before metrics and playback', async t => {
+  const {ids} = await popup(t);
+  assert.equal(html.match(/<input[^>]+id="([^"]+)"/)?.[1], 'universal');
+  assert(html.indexOf('id="universal"') < html.indexOf('id="youtube"'));
+  assert(html.indexOf('id="youtube"') < html.indexOf('id="metrics"'));
+  assert(html.indexOf('id="youtube"') < html.indexOf('id="playback-title"'));
+  assert.match(html, /<strong>通用插帧<\/strong>/);
+  assert(!ids.universal.checked && !ids.youtube.checked);
 });

@@ -128,7 +128,9 @@ async function startRecording(codecs, rate, plan, direct) {
 export function tabStream(page = window) {
   const info = {type:'native'};
   try {
-    if (page[Symbol.for('org.csbxd.modeld.page.v2_2')]?.active?.()) {
+    if (page.document?.querySelector('[data-modeld-output]')?.shadowRoot?.querySelector('video') ||
+        page[Symbol.for('org.csbxd.modeld.page.v2_2_2')]?.active?.() ||
+        page[Symbol.for('org.csbxd.modeld.page.v2_2')]?.active?.()) {
       const selected = page.document.querySelector('[data-modeld-fps][aria-checked="true"]');
       const fps = Number(selected?.dataset.modeldFps);
       return {type:'modeld', targetFps:[60,120].includes(fps) ? fps : null};
@@ -152,7 +154,8 @@ export function tabStream(page = window) {
 }
 
 async function sample(seconds) {
-  const v = window.player?.mediaElement?.() || document.querySelector('.bpx-player-video-wrap video, video, bwp-video');
+  const v = document.querySelector('[data-modeld-output]')?.shadowRoot?.querySelector('video') ||
+    window.player?.mediaElement?.() || document.querySelector('.bpx-player-video-wrap video, video, bwp-video');
   if (!v || v.paused || v.ended || !v.videoWidth || document.hidden) throw Error('Play the video in a visible tab first.');
   const start = performance.now(), rate = v.playbackRate, initial = v.getVideoPlaybackQuality();
   const position = v.currentTime, src = v.currentSrc;

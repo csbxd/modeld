@@ -29,7 +29,7 @@ function page(audio, {hasAudio = true, selectedLabel, legacy} = {}) {
     }}, navigator: {userAgent: 'Test browser'}, URL, Symbol,
     location: {origin: 'https://www.bilibili.com'}
   });
-  return {bridge: window[Symbol.for('org.csbxd.modeld.page.v2_2')], element, core, dash, player: window.player,
+  return {bridge: window[Symbol.for('org.csbxd.modeld.page.v2_2_2')], element, core, dash, player: window.player,
     changes: () => ({paused, detached}), aac};
 }
 
@@ -47,6 +47,16 @@ test('an unsupported selected audio track is reported before the original player
     assert.equal(p.core.player, p.dash);
     assert.equal(p.element.currentTime, 10);
     assert.equal(p.element.paused, false);
+  }
+});
+
+test('native audio stays on the site and never supplies the selected audio URL to the service', () => {
+  for (const selected of ['audio.m4s', 'dolby.m4s', 'hires.flac']) {
+    const p = page('https://upos-test.bilivideo.com/' + selected);
+    const source = p.bridge.probe({nativeClock:true});
+    assert.equal(source.audio, null);
+    assert(!source.identity.includes(selected));
+    assert.deepEqual(p.changes(), {paused:0, detached:0});
   }
 });
 

@@ -1,0 +1,134 @@
+{
+  "version": "2.2.2",
+  "stage": "Unpacked release candidate",
+  "date": "2026-12-26",
+  "passed": true,
+  "environment": {
+    "browser": "Google Chrome 159.0.8154.58, Linux arm64, isolated Xvfb profiles",
+    "ui": "chrome.action.openPopup() in a real POPUP context, tab ID -1. Light and dark color schemes via CDP.",
+    "services": "Installed native host, disposable credentials and loopback HTTP test fixtures. No live GPU requests."
+  },
+  "browserTests": {
+    "passed": 84,
+    "failed": 0,
+    "popupTests": 13
+  },
+  "layout": "One scroll area with a separate header and footer. No secondary panels or codec-specific hiding.",
+  "settings": [
+    "Default FPS",
+    "Video codec",
+    "AV1 target bitrate",
+    "AV1 peak bitrate",
+    "H.264 QP",
+    "Forward buffer",
+    "Back buffer",
+    "Segment cache",
+    "Automatic activation",
+    "Service address",
+    "Direct IP",
+    "API key"
+  ],
+  "scenarios": [
+    {
+      "screenPixels": [
+        1920,
+        1080
+      ],
+      "scale": 1.25,
+      "fontPx": 13,
+      "popupCssPixels": [
+        420,
+        598
+      ],
+      "scrollViewportCssPx": 461,
+      "formHeightCssPx": 631,
+      "keyboardStopsReached": 15,
+      "obscuredFocusCount": 0,
+      "invalidFieldsFocused": 7,
+      "scrollReachedCssPx": 170,
+      "longErrorScrollCssPx": 557,
+      "horizontalOverflowCssPx": 0,
+      "saveAlwaysVisible": true,
+      "tabsBefore": 2,
+      "tabsAfter": 2
+    },
+    {
+      "screenPixels": [
+        1366,
+        768
+      ],
+      "scale": 1.5,
+      "fontPx": 13,
+      "popupCssPixels": [
+        420,
+        422
+      ],
+      "scrollViewportCssPx": 308,
+      "formHeightCssPx": 609,
+      "keyboardStopsReached": 15,
+      "obscuredFocusCount": 0,
+      "invalidFieldsFocused": 7,
+      "scrollReachedCssPx": 301,
+      "longErrorScrollCssPx": 688,
+      "horizontalOverflowCssPx": 0,
+      "saveAlwaysVisible": true,
+      "tabsBefore": 2,
+      "tabsAfter": 2
+    },
+    {
+      "screenPixels": [
+        1200,
+        800
+      ],
+      "scale": 2,
+      "fontPx": 20,
+      "popupCssPixels": [
+        420,
+        310
+      ],
+      "scrollViewportCssPx": 167,
+      "formHeightCssPx": 799,
+      "keyboardStopsReached": 15,
+      "obscuredFocusCount": 0,
+      "invalidFieldsFocused": 7,
+      "scrollReachedCssPx": 632,
+      "longErrorScrollCssPx": 1750,
+      "horizontalOverflowCssPx": 0,
+      "saveAlwaysVisible": true,
+      "tabsBefore": 2,
+      "tabsAfter": 2
+    }
+  ],
+  "functionality": {
+    "simultaneousEncoderSettings": "Both AV1 rates and H.264 QP remained visible, editable and aligned in one row under either codec selection.",
+    "persistedOnReopen": {
+      "targetFps": 120,
+      "codec": "av1",
+      "targetMbps": 11,
+      "peakMbps": 20,
+      "qp": 15,
+      "forwardSeconds": 24,
+      "backSeconds": 8,
+      "cacheMiB": 224
+    },
+    "saveAndTest": {
+      "codec": "h264",
+      "targetMbps": 10,
+      "peakMbps": 20,
+      "qp": 16,
+      "backendVersion": "2.2.1",
+      "extensionVersion": "2.2.2"
+    },
+    "focusChecks": "Invalid target/peak, inactive encoder QP, buffer, URL, path, IP and key bring the incorrect input into view.",
+    "recovery": "First-run connection setup, offline error, retry, retaining a blank key, and lengthy errors all tested.",
+    "privacy": "Keys never appeared in Chrome storage or prefilled fields. Configuration and key permissions 0600. Playback-only saves left the connection file unchanged.",
+    "navigation": "Bilibili and non-video tabs retained their identities. No settings tab was created. The connection shortcut only scrolls to the service settings."
+  },
+  "previousVersion": {
+    "version": "2.2.1",
+    "reproduced": [
+      "At 150% the auto switch received keyboard focus underneath the footer.",
+      "With a 20 px font and 200% scale the focused AV1 target field was covered by the validation notice."
+    ]
+  }
+}

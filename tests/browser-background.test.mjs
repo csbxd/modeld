@@ -122,7 +122,7 @@ test('an extension update awaits migration of active tabs and leaves new documen
     }
     const old = globalThis.window;
     globalThis.window = {
-      [Symbol.for('org.csbxd.modeld.page.v2_2')]: {
+      [Symbol.for('org.csbxd.modeld.page.v2_2_2')]: {
         async migrate() {
           await new Promise(resolve => setImmediate(resolve));
           steps.push('restored');
@@ -133,10 +133,10 @@ test('an extension update awaits migration of active tabs and leaves new documen
     finally { globalThis.window = old; }
   };
   await chrome.runtime.onInstalled.handler({reason:'update'});
-  assert.deepEqual(steps, ['page.js','restored','quality.js,content.js']);
+  assert.deepEqual(steps, ['page.js','restored','quality.js,surface.js,content.js']);
   steps.length = 0;
   await chrome.runtime.onInstalled.handler({reason:'install'});
-  assert.deepEqual(steps, ['quality.js,content.js']);
+  assert.deepEqual(steps, ['quality.js,surface.js,content.js']);
 });
 
 test('replacements keep both leases addressable until commit, abort or tab closure', async () => {

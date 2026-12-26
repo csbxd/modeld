@@ -15,89 +15,92 @@
       </svg>
     </div>
     <div class="title">
-      <h1>RIFE 插帧</h1>
+      <div class="identity"><h1>RIFE 插帧</h1><span id="version"></span></div>
       <p id="status" role="status">正在读取播放状态…</p>
     </div>
     <button id="toggle" class="toggle" type="button" disabled title="Alt + Shift + I">开启插帧</button>
   </header>
-  <p id="metrics" hidden></p>
-  <nav aria-label="设置" role="tablist">
-    <button type="button" id="playback-tab" role="tab" aria-selected="true" aria-controls="playback-panel">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6h4m4 0h7M2.5 14h7m4 0h4"/><circle cx="8.5" cy="6" r="2"/><circle cx="11.5" cy="14" r="2"/></svg>
-      播放设置
-    </button>
-    <button type="button" id="service-tab" role="tab" aria-selected="false" aria-controls="service-panel" tabindex="-1">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="5.5" rx="1.6"/><rect x="2.5" y="11.5" width="15" height="5.5" rx="1.6"/><path d="M5.5 5.75h1m-1 8.5h1"/></svg>
-      服务连接
-    </button>
-  </nav>
   <form id="settings" novalidate>
-    <fieldset id="fields" disabled>
-      <section role="tabpanel" aria-labelledby="playback-tab" id="playback-panel">
-        <div class="row">
-          <div>
-            <h2 id="fps-label">默认帧率</h2>
-            <p>用于快捷键和自动开启</p>
+    <div id="scroll" role="region" aria-label="插帧设置">
+      <p id="metrics" hidden></p>
+      <fieldset id="fields" disabled>
+        <section aria-labelledby="playback-title">
+          <div class="section-heading">
+            <h2 id="playback-title">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6h4m4 0h7M2.5 14h7m4 0h4"/><circle cx="8.5" cy="6" r="2"/><circle cx="11.5" cy="14" r="2"/></svg>
+              播放设置
+            </h2>
+            <button id="jump" type="button" aria-controls="service" title="向下滚动到服务连接">
+              服务连接
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v11m-5-5 5 5 5-5"/></svg>
+            </button>
           </div>
-          <div class="segments" role="radiogroup" aria-labelledby="fps-label">
-            <label><input type="radio" name="fps" value="60" checked><span>60 FPS</span></label>
-            <label><input type="radio" name="fps" value="120"><span>120 FPS</span></label>
+          <div class="row">
+            <div>
+              <strong id="fps-label">默认帧率</strong>
+              <p>下次开启插帧时使用</p>
+            </div>
+            <div class="segments" role="radiogroup" aria-labelledby="fps-label">
+              <label><input type="radio" name="fps" value="60" checked><span>60 FPS</span></label>
+              <label><input type="radio" name="fps" value="120"><span>120 FPS</span></label>
+            </div>
           </div>
-        </div>
-        <div class="row codec">
-          <h2 id="codec-label">视频编码</h2>
-          <div class="segments" role="radiogroup" aria-labelledby="codec-label">
-            <label><input type="radio" name="codec" value="av1" checked><span>AV1</span></label>
-            <label><input type="radio" name="codec" value="h264"><span>H.264</span></label>
+          <div class="row">
+            <strong id="codec-label">视频编码</strong>
+            <div class="segments" role="radiogroup" aria-labelledby="codec-label">
+              <label><input type="radio" name="codec" value="av1" checked><span>AV1</span></label>
+              <label><input type="radio" name="codec" value="h264"><span>H.264</span></label>
+            </div>
           </div>
-        </div>
-        <div class="grid" id="av1-fields">
-          <label>目标码率
-            <span class="field"><input id="av1-target-bitrate" type="number" min="1" max="20" step="1" required><span>Mbps</span></span>
+          <div class="grid">
+            <label>AV1 目标码率
+              <span class="field"><input id="av1-target-bitrate" type="number" min="1" max="20" step="1" required><span>Mbps</span></span>
+            </label>
+            <label>AV1 峰值码率
+              <span class="field"><input id="av1-max-bitrate" type="number" min="1" max="20" step="1" required><span>Mbps</span></span>
+            </label>
+            <label title="0 至 40，数值越小，画质和码率通常越高">H.264 量化
+              <span class="field"><input id="qp" type="number" min="0" max="40" step="1" required><span>QP</span></span>
+            </label>
+          </div>
+          <div class="grid">
+            <label>前向缓冲
+              <span class="field"><input id="buffer" type="number" min="4" step="1" required><span>秒</span></span>
+            </label>
+            <label>后向缓冲
+              <span class="field"><input id="back" type="number" min="0" step="1" required><span>秒</span></span>
+            </label>
+            <label>分段缓存
+              <span class="field"><input id="cache" type="number" min="32" max="1024" step="1" required><span>MiB</span></span>
+            </label>
+          </div>
+          <label class="row auto">
+            <span>打开 B 站视频时自动插帧</span>
+            <input id="auto" type="checkbox" role="switch">
           </label>
-          <label>峰值码率
-            <span class="field"><input id="av1-max-bitrate" type="number" min="1" max="20" step="1" required><span>Mbps</span></span>
+        </section>
+        <section id="service" aria-labelledby="service-title">
+          <div class="section-heading">
+            <h2 id="service-title">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="5.5" rx="1.6"/><rect x="2.5" y="11.5" width="15" height="5.5" rx="1.6"/><path d="M5.5 5.75h1m-1 8.5h1"/></svg>
+              服务连接
+            </h2>
+            <p id="connection" role="status"></p>
+            <button type="button" class="test" id="test">测试连接</button>
+          </div>
+          <label>服务地址
+            <input id="endpoint" type="url" required autocomplete="off" spellcheck="false" placeholder="http://s8030.netbird.cloud:8765">
           </label>
-        </div>
-        <div class="grid" id="h264-fields" hidden>
-          <label>量化参数
-            <span class="field"><input id="qp" type="number" min="0" max="40" step="1" required><span>QP</span></span>
+          <label>直连 IP <span class="optional">可选</span>
+            <input id="connect" type="text" autocomplete="off" spellcheck="false" placeholder="默认使用服务地址">
           </label>
-          <p class="quality-tip">可选 0–40，数值越小，画质和码率通常越高。</p>
-        </div>
-        <div class="grid buffers">
-          <label>前向缓冲
-            <span class="field"><input id="buffer" type="number" min="4" step="1" required><span>秒</span></span>
+          <label>API 密钥
+            <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="已配置时留空保留">
           </label>
-          <label>后向缓冲
-            <span class="field"><input id="back" type="number" min="0" step="1" required><span>秒</span></span>
-          </label>
-          <label>分段缓存
-            <span class="field"><input id="cache" type="number" min="32" max="1024" step="1" required><span>MiB</span></span>
-          </label>
-        </div>
-        <label class="row auto">
-          <span>打开 B 站视频时自动插帧</span>
-          <input id="auto" type="checkbox" role="switch">
-        </label>
-      </section>
-      <section role="tabpanel" aria-labelledby="service-tab" id="service-panel" hidden>
-        <label>服务地址
-          <input id="endpoint" type="url" required autocomplete="off" spellcheck="false" placeholder="http://s8030.netbird.cloud:8765">
-        </label>
-        <label>直连 IP <span class="optional">可选</span>
-          <input id="connect" type="text" autocomplete="off" spellcheck="false" placeholder="默认使用服务地址">
-        </label>
-        <label>API 密钥
-          <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="已配置时留空保留">
-        </label>
-        <p class="privacy">密钥仅保存在本机，不会发送给 B 站。</p>
-        <div class="connection">
-          <button type="button" class="test" id="test">测试连接</button>
-          <p id="connection" role="status"></p>
-        </div>
-      </section>
-    </fieldset>
+          <p class="privacy">密钥仅保存在本机，不会发送给 B 站。</p>
+        </section>
+      </fieldset>
+    </div>
     <footer>
       <p id="result" role="status">正在读取设置…</p>
       <button type="submit" id="save" class="primary" disabled>保存设置</button>

@@ -12,7 +12,7 @@ const html = read('popup.html');
 function formDOM() {
   const ids = {}, groups = {}, stack = [];
   const document = {getElementById:id => ids[id]};
-  for (const [,end,tag,attrs] of html.matchAll(/<(\/?)(button|form|fieldset|input|section|div|p)\b([^>]*)>/g)) {
+  for (const [,end,tag,attrs] of html.matchAll(/<(\/?)(button|form|fieldset|input|section|div|span|p)\b([^>]*)>/g)) {
     if (end) {stack.pop(); continue;}
     const attributes = Object.fromEntries([...attrs.matchAll(/([\w-]+)(?:="([^"]*)")?/g)]
       .map(([,key,value]) => [key,value ?? true]));
@@ -21,7 +21,8 @@ function formDOM() {
       value:'', checked:false, hidden:false, disabled:false, ...attributes,
       setAttribute(key,value) {this[key] = value;},
       removeAttribute(key) {delete this[key];},
-      closest(selector) {return parents.findLast(p => selector.split(',').some(s => s.trim() === '#' + p.id));},
+      parents,
+      scrollIntoView(options) {this.scroll = options.block;},
       get locked() {return this.disabled || parents.some(p => p.disabled);},
       focus() {if (!this.locked && !parents.some(p => p.hidden)) document.activeElement = this;},
       get valueAsNumber() {return this.value === '' ? NaN : Number(this.value);},
@@ -46,12 +47,12 @@ function formDOM() {
     };
   }};
   ids.settings.querySelectorAll = selector => Object.values(ids).filter(node => selector.slice(1,-1) in node);
-  return {ids,document};
+  return {ids,document,groups};
 }
 
 async function popup(t, options = {}) {
   t.mock.timers.enable({apis:['setTimeout']});
-  const {ids,document} = formDOM(), messages = [], windows = [];
+  const {ids,document,groups} = formDOM(), messages = [], windows = [];
   const state = {
     service:{configured:true,endpoint:'https://gpu.example',connect_address:''},
     playback:{active:false,phase:'off'}, errors:{}, ...options,
@@ -63,6 +64,7 @@ async function popup(t, options = {}) {
       create:() => windows.push('tab')
     },
     runtime:{
+      getManifest:() => ({version:options.extensionVersion || '2.2.2'}),
       openOptionsPage:() => windows.push('options'),
       async sendMessage(request) {
         messages.push(structuredClone(request));
@@ -113,7 +115,7 @@ async function popup(t, options = {}) {
     else await ids[name].onclick();
     await flush();
   };
-  return {ids,document,state,messages,edit,click,radio,types:() => messages.map(m => m.type)};
+  return {ids,document,groups,state,messages,edit,click,radio,types:() => messages.map(m => m.type)};
 }
 
 test('the toolbar popup owns its settings and never requests a separate tab or options page', () => {
@@ -135,13 +137,12 @@ test('settings remain editable off-site, preserving existing preferences without
   assert.equal(ids.save.disabled, true);
   assert.equal(radio('fps').value, '120');
   assert.equal(radio('codec').value, 'h264');
-  assert.equal(ids['av1-fields'].hidden, true);
+  assert.equal(ids['av1-target-bitrate'].hidden, false);
   assert.equal(ids.auto.checked, true);
   assert.equal(ids.buffer.value, '86400');
   assert.equal(ids.qp.value, '14');
   edit('qp',15);
   edit('auto',false);
-  await click('service-tab');
   await click('save');
   assert.deepEqual(types(), ['config.get','config.save']);
   assert.deepEqual(messages.at(-1), {type:'config.save',preferences:preferences({
@@ -151,16 +152,13 @@ test('settings remain editable off-site, preserving existing preferences without
   assert.equal(ids.save.disabled, true);
 });
 
-test('save and test includes both panels, clears a saved token, and never resends it', async t => {
+test('save and test includes settings and connection edits, clears a saved token, and never resends it', async t => {
   const {ids,edit,click,messages,types} = await popup(t, {service:{configured:false,endpoint:'',connect_address:''}});
-  assert.equal(ids['service-panel'].hidden, false);
   edit('endpoint','https://new.example');
   edit('connect','192.0.2.1');
   edit('token','test-only-credential-not-for-production');
-  await click('playback-tab');
   edit('fps',120);
   edit('auto',true);
-  await click('service-tab');
   await click('test');
   assert.deepEqual(types(), ['config.get','config.save','service.test']);
   assert.deepEqual(messages[1].service,{endpoint:'https://new.example',connect_address:'192.0.2.1',token:'test-only-credential-not-for-production'});
@@ -172,21 +170,19 @@ test('save and test includes both panels, clears a saved token, and never resend
   assert.deepEqual(types(), ['config.get','config.save','service.test','service.test']);
 });
 
-test('cross-panel validation focuses the first bad field and leaves the entire draft intact', async t => {
+test('form validation focuses the first bad field and leaves the entire draft intact', async t => {
   const {ids,document,edit,click,types} = await popup(t);
   edit('av1-target-bitrate',19);
-  await click('service-tab');
   edit('endpoint','ftp://invalid.example');
   await click('test');
   assert.deepEqual(types(), ['config.get']);
-  assert.equal(ids['playback-panel'].hidden, false);
   assert.equal(document.activeElement, ids['av1-target-bitrate']);
+  assert.equal(ids['av1-target-bitrate'].scroll, 'center');
   assert.match(ids.result.textContent, /目标码率/);
   edit('av1-max-bitrate',20);
   assert.equal(ids['av1-target-bitrate']['aria-invalid'], undefined);
   await click('save');
   assert.equal(document.activeElement, ids.endpoint);
-  assert.equal(ids['service-panel'].hidden, false);
   assert.equal(ids['av1-target-bitrate'].value, '19');
   assert.deepEqual(types(), ['config.get']);
   edit('endpoint','https://new.example');
@@ -202,7 +198,6 @@ test('failed load retries, and a rejected save keeps both drafts available for c
   await click('save');
   assert.equal(ids.fields.disabled, false);
   edit('buffer',26);
-  await click('service-tab');
   edit('token','full-length test credential kept after a failed write');
   state.errors['config.save'] = 'Invalid key';
   await click('save');
@@ -238,40 +233,37 @@ test('the shortcut saves edits before activation, but closing an active stream l
   assert.equal(ids.save.disabled,false);
 });
 
-test('the active codec enforces numeric constraints, while hiding an incomplete field preserves its saved value', async t => {
+test('the form validates numeric constraints and stores both codecs even when H.264 is selected', async t => {
   const {ids,document,state,edit,click,types} = await popup(t);
   for (const value of [0,1.5,21,'']) {
     edit('av1-target-bitrate',value);
     await click('save');
     assert.equal(document.activeElement, ids['av1-target-bitrate']);
+    assert.equal(ids['av1-target-bitrate'].scroll, 'center');
     assert.equal(ids['av1-target-bitrate']['aria-invalid'], 'true');
     assert.deepEqual(types(), ['config.get']);
   }
   edit('codec','h264');
-  assert.equal(ids['av1-fields'].hidden,true);
-  assert.equal(ids['h264-fields'].hidden,false);
+  edit('av1-target-bitrate',10);
   edit('qp',0);
   await click('save');
   assert.equal(state.preferences.qp,0);
-  assert.equal(state.preferences.av1TargetBitrateMbps,12);
+  assert.equal(state.preferences.av1TargetBitrateMbps,10);
 });
 
-test('bad service credentials and numeric addresses bring focus back from the playback panel', async t => {
+test('bad service credentials and numeric addresses bring the offending input into view', async t => {
   const {ids,document,edit,click,state,types} = await popup(t);
-  await click('service-tab');
   edit('token','short');
-  await click('playback-tab');
   await click('save');
   assert.equal(document.activeElement,ids.token);
   assert.deepEqual(types(),['config.get']);
   edit('token','');
   edit('connect','invalid-address');
   state.errors['config.save'] = 'connect_address must be a numeric address';
-  await click('playback-tab');
   await click('save');
   assert.equal(document.activeElement,ids.connect);
+  assert.equal(ids.connect.scroll,'center');
   assert.equal(ids.connect.value,'invalid-address');
-  assert.equal(ids['service-panel'].hidden,false);
   assert.equal(ids.token.value,'');
 });
 
@@ -294,12 +286,9 @@ test('a new installation asks for a key before the first toggle even when only p
     url:'https://m.bilibili.com/video/BVexample',
     service:{configured:false,endpoint:'https://gpu.example',connect_address:''}
   });
-  assert.equal(ids['service-panel'].hidden,false);
-  await click('playback-tab');
   edit('fps',120);
   await click('toggle');
   assert.equal(document.activeElement,ids.token);
-  assert.equal(ids['service-panel'].hidden,false);
   assert.deepEqual(types(),['config.get','tab.status']);
   edit('token','this is only a dummy key for the mock');
   await click('toggle');
@@ -307,20 +296,57 @@ test('a new installation asks for a key before the first toggle even when only p
   assert.equal(ids.token.value,'');
 });
 
-test('keyboard navigation changes panels and focus without saving the draft', async t => {
-  const {ids,document,edit,types} = await popup(t);
+test('the service shortcut scrolls the one form without changing or saving a draft', async t => {
+  const {ids,document,edit,click,types} = await popup(t);
   edit('buffer',24);
-  let from = 'playback';
-  for (const [key,to] of [['ArrowRight','service'],['Home','playback'],['End','service'],['ArrowLeft','playback']]) {
-    let prevented = false;
-    ids[from + '-tab'].onkeydown({key,preventDefault() {prevented = true;}});
-    assert(prevented);
-    assert.equal(document.activeElement,ids[to + '-tab']);
-    assert.equal(ids[to + '-tab']['aria-selected'],'true');
-    assert.equal(ids[to + '-panel'].hidden,false);
-    assert.equal(ids[from + '-panel'].hidden,true);
-    from = to;
-  }
+  await click('jump');
+  assert.equal(ids.service.scroll,'start');
+  assert.equal(ids.endpoint.scroll,'nearest');
+  assert.equal(document.activeElement,ids.endpoint);
   assert.deepEqual(types(),['config.get']);
   assert.equal(ids.buffer.value,'24');
+});
+
+test('all twelve settings share one scroller, outside the save bar, with no codec-dependent hiding', async t => {
+  const {ids,document,groups,edit,click,types} = await popup(t);
+  assert.equal(ids.version.textContent,'扩展 2.2.2');
+  assert.doesNotMatch(html, /role="tab|<details|aria-expanded|<dialog/);
+  assert.doesNotMatch(read('popup.js'), /window\.location|location\.href/);
+  assert(ids.fields.parents.includes(ids.scroll));
+  assert(!ids.save.parents.includes(ids.scroll));
+  assert.deepEqual(groups.fps.map(input => input.value), ['60','120']);
+  assert.deepEqual(groups.codec.map(input => input.value), ['av1','h264']);
+  for (const codec of ['h264','av1']) {
+    edit('codec',codec);
+    const fields = ['av1-target-bitrate','av1-max-bitrate','qp','buffer','back','cache','auto','endpoint','connect','token'];
+    for (const input of [...groups.fps,...groups.codec,...fields.map(id => ids[id])]) {
+      assert(input.parents.includes(ids.fields),input.id || input.name);
+      assert(!input.hidden && !input.locked && !input.parents.some(p => p.hidden),input.id || input.name);
+    }
+  }
+  edit('qp',41);
+  await click('save');
+  assert.equal(document.activeElement,ids.qp);
+  assert.equal(ids.qp.scroll,'center');
+  assert.deepEqual(types(),['config.get']);
+  edit('qp',14);
+  edit('av1-target-bitrate',19);
+  edit('codec','h264');
+  await click('save');
+  assert.equal(document.activeElement,ids['av1-target-bitrate']);
+  assert.equal(ids.qp.value,'14');
+  assert.deepEqual(types(),['config.get']);
+});
+
+test('service and extension versions are distinct, and an unconfigured host shows the service fields', async t => {
+  const {ids,document,edit,click} = await popup(t, {
+    extensionVersion:'3.4.5',service:{configured:false,endpoint:'https://gpu.example',connect_address:''}
+  });
+  assert.equal(ids.service.scroll,'start');
+  assert.equal(document.activeElement,ids.endpoint);
+  edit('token','new mock credential string above 32 characters');
+  await click('test');
+  assert.match(ids.connection.textContent,/v2\.2\.1/);
+  assert.equal(ids.version.textContent,'扩展 3.4.5');
+  assert.equal(ids.token.value,'');
 });

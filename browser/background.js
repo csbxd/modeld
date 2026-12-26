@@ -82,7 +82,7 @@ async function page(sender,operation,parameters){
   await chrome.scripting.executeScript({target,world:'MAIN',files:['page.js']});
   const result=await chrome.scripting.executeScript({target,world:'MAIN',
     func:async(operation,parameters)=>{
-      try{return {ok:true,value:await window[Symbol.for('org.csbxd.modeld.page.v2_2')][operation](parameters)};}
+      try{return {ok:true,value:await window[Symbol.for('org.csbxd.modeld.page.v2_2_2')][operation](parameters)};}
       catch(error){return {ok:false,error:error.message};}
     },args:[operation,parameters??null]});
   const value=result[0]?.result;
@@ -141,7 +141,7 @@ async function open(tabId, sender, message) {
     check();
     const local = await chrome.storage.local.get('preferences');
     const pref = preferences(local.preferences);
-    const source = await page(sender, 'probe');
+    const source = await page(sender, 'probe', {nativeClock:!!message.nativeClock});
     const output = pref.videoCodec === 'av1'
       ? {video_codec:'av1',target_bitrate_mbps:pref.av1TargetBitrateMbps,max_bitrate_mbps:pref.av1MaxBitrateMbps}
       : {video_codec:'h264',qp:pref.qp};
@@ -150,7 +150,7 @@ async function open(tabId, sender, message) {
     for (;;) {
       check();
       try {
-        created = await native('open', {video:source.video,audio:source.audio,
+        created = await native('open', {video:source.video,audio:message.nativeClock ? null : source.audio,
           user_agent:source.user_agent,target_fps:targetFps,...output});
         break;
       } catch (error) {
@@ -178,7 +178,7 @@ async function open(tabId, sender, message) {
     await renew();
     check();
     if (!previous) badge(tabId, state);
-    return {created, preferences:pref, source:{identity:source.identity}};
+    return {created, preferences:pref, source:{identity:source.identity,nativeClock:!!message.nativeClock}};
   } catch (error) {
     rollback(tabId, state);
     throw error;
@@ -218,7 +218,7 @@ async function route(message,sender){
     const local=await chrome.storage.local.get('preferences');
     return preferences(local.preferences);
   }
-  if(message.type==='page.probe')return page(sender,'probe');
+  if(message.type==='page.probe')return {identity:(await page(sender,'probe',{nativeClock:true})).identity};
   if(message.type==='page.takeover')return page(sender,'takeover',message.value);
   if(message.type==='page.restore')return page(sender,'restore');
   if(message.type==='session.stop'){
@@ -278,6 +278,6 @@ chrome.runtime.onInstalled.addListener(async details=>{
   const existing=await chrome.tabs.query({url:['https://www.bilibili.com/video/*','https://www.bilibili.com/bangumi/play/*','https://m.bilibili.com/video/*']});
   await Promise.allSettled(existing.map(async tab=>{
     if(details?.reason==='update')await page({tab},'migrate').catch(()=>{});
-    await chrome.scripting.executeScript({target:{tabId:tab.id},files:['quality.js','content.js']});
+    await chrome.scripting.executeScript({target:{tabId:tab.id},files:['quality.js','surface.js','content.js']});
   }));
 });

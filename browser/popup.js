@@ -2,15 +2,15 @@ import {preferences} from './settings.js';
 
 const $ = id => document.getElementById(id);
 const form = $('settings');
-const tabs = ['playback', 'service'];
+$('version').textContent = '扩展 ' + chrome.runtime.getManifest().version;
 const serviceFields = ['endpoint', 'connect', 'token'];
 const numeric = {
+  av1TargetBitrateMbps: ['av1-target-bitrate', 'AV1 目标码率'],
+  av1MaxBitrateMbps: ['av1-max-bitrate', 'AV1 峰值码率'],
+  qp: ['qp', 'H.264 量化参数'],
   bufferSeconds: ['buffer', '前向缓冲'],
   backSeconds: ['back', '后向缓冲'],
-  cacheMiB: ['cache', '分段缓存'],
-  qp: ['qp', '量化参数'],
-  av1TargetBitrateMbps: ['av1-target-bitrate', '目标码率'],
-  av1MaxBitrateMbps: ['av1-max-bitrate', '峰值码率']
+  cacheMiB: ['cache', '分段缓存']
 };
 let saved, original, busy = false, loaded = false;
 let current, active = false, canToggle = false, refreshTimer, refreshId = 0;
@@ -24,32 +24,14 @@ function message(id, text, style = '') {
   $(id).textContent = text;
   $(id).className = style;
 }
-function show(name, focus = false) {
-  for (const section of tabs) {
-    const selected = name === section, tab = $(section + '-tab');
-    tab.setAttribute('aria-selected', String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-    $(section + '-panel').hidden = !selected;
-  }
-  if (focus) $(name + '-tab').focus();
+function showService() {
+  $('service').scrollIntoView({block: 'start'});
+  $('endpoint').focus({preventScroll: true});
+  $('endpoint').scrollIntoView({block: 'nearest'});
 }
-for (const name of tabs) {
-  const tab = $(name + '-tab');
-  tab.onclick = () => show(name);
-  tab.onkeydown = event => {
-    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
-    event.preventDefault();
-    show(event.key === 'Home' ? 'playback' : event.key === 'End' ? 'service' :
-      (name === 'playback' ? 'service' : 'playback'), true);
-  };
-}
+$('jump').onclick = showService;
 
 const selected = name => form.elements.namedItem(name).value;
-function visibleCodec() {
-  const av1 = selected('codec') === 'av1';
-  $('av1-fields').hidden = !av1;
-  $('h264-fields').hidden = av1;
-}
 function populate() {
   const {service, preferences:pref} = saved;
   $('endpoint').value = service.endpoint;
@@ -59,7 +41,6 @@ function populate() {
   form.elements.namedItem('codec').value = pref.videoCodec;
   $('auto').checked = pref.autoEnable;
   for (const [key, [id]] of Object.entries(numeric)) $(id).value = String(pref[key]);
-  visibleCodec();
   original = snapshot();
 }
 function snapshot() {
@@ -82,40 +63,31 @@ function buttons() {
   $('toggle').textContent = active ? '关闭插帧' : dirty() ? '保存并开启' : '开启插帧';
 }
 function invalid(id, reason) {
-  show(serviceFields.includes(id) ? 'service' : 'playback');
   $(id).setAttribute('aria-invalid', 'true');
   const error = Error(reason);
   error.field = id;
   throw error;
 }
 function readPreferences() {
-  const codec = selected('codec');
   const result = {...saved.preferences, autoEnable:$('auto').checked,
-    targetFps:Number(selected('fps')),videoCodec:codec};
+    targetFps:Number(selected('fps')),videoCodec:selected('codec')};
   for (const [key, [id, title]] of Object.entries(numeric)) {
     const field = $(id);
     const value = field.valueAsNumber;
     if (!field.validity.valid || !Number.isSafeInteger(value)) {
-      // The service tab can submit playback edits. Only an inactive codec's
-      // incomplete field can fall back to its previously saved value.
-      if (field.closest('#av1-fields, #h264-fields')?.hidden) continue;
       const range = field.max ? field.min + ' 至 ' + field.max : '不小于 ' + field.min;
       invalid(id, title + '须为 ' + range + ' 的整数');
     }
     result[key] = value;
   }
-  if (result.av1TargetBitrateMbps > result.av1MaxBitrateMbps) {
-    if (codec === 'av1') invalid('av1-target-bitrate', '目标码率不能超过峰值码率');
-    result.av1TargetBitrateMbps = saved.preferences.av1TargetBitrateMbps;
-    result.av1MaxBitrateMbps = saved.preferences.av1MaxBitrateMbps;
-  }
+  if (result.av1TargetBitrateMbps > result.av1MaxBitrateMbps)
+    invalid('av1-target-bitrate', '目标码率不能超过峰值码率');
   return preferences(result);
 }
 function connectionNotice() {
   message('connection', saved.service.configured ? '本机已配置' : '填写服务地址和密钥后保存');
 }
 form.oninput = event => {
-  visibleCodec();
   form.querySelectorAll('[aria-invalid]').forEach(element => element.removeAttribute('aria-invalid'));
   if (serviceFields.includes(event.target.id)) {
     if (serviceChanged()) message('connection', '保存后将使用新连接');
@@ -135,10 +107,15 @@ async function action(work) {
     await operation;
   } catch (error) {
     message('result', error.message, 'error');
-    if (error.field) queueMicrotask(() => $(error.field).focus());
+    if (error.field) queueMicrotask(() => {
+      const field = $(error.field);
+      field.focus({preventScroll: true});
+      field.scrollIntoView({block: 'center'});
+    });
   } finally {
     busy = false;
     buttons();
+    if (work === load && loaded && !saved.service.configured) showService();
   }
 }
 async function load() {
@@ -147,7 +124,6 @@ async function load() {
   loaded = true;
   connectionNotice();
   message('result', '下次开启插帧时生效');
-  if (!saved.service.configured) show('service');
 }
 async function save() {
   const values = {preferences:readPreferences()};

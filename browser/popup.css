@@ -1,0 +1,129 @@
+:root {
+  color-scheme: light dark;
+  --paper: #ffffff;
+  --ink: #142c2a;
+  --muted: #5e726f;
+  --line: #e2ebe8;
+  --field: #f7faf9;
+  --edge: #d4e1dd;
+  --tray: #edf3f1;
+  --accent: #077960;
+  --strong: #075d4c;
+  --mint: #e3f6ee;
+  --action: #087b61;
+  --track: #afbfbb;
+  --warn: #b53928;
+  font: 13px/1.45 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #182322;
+    --ink: #eef6f3;
+    --muted: #acc2bb;
+    --line: #31413e;
+    --field: #1e2d2b;
+    --edge: #405651;
+    --tray: #263834;
+    --accent: #66ddba;
+    --strong: #97f3d4;
+    --mint: #23453d;
+    --track: #586c66;
+    --warn: #ffa08f;
+  }
+}
+*, *::before, *::after {box-sizing: border-box}
+[hidden] {display: none !important}
+body {margin: 0; width: 380px; font: inherit; font-variant-numeric: tabular-nums}
+button, input {font: inherit; color: inherit}
+button {cursor: pointer; border: 0; border-radius: 8px; background: transparent; font-weight: 600}
+button:disabled {cursor: default; opacity: .55}
+button:focus-visible, #auto:focus-visible, .segments input:focus-visible + span {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+h1, h2, p {margin: 0}
+h1 {font-size: 17px; line-height: 1.32; letter-spacing: -.35px}
+h2 {font-size: 13px; font-weight: 600}
+p, .optional {font-size: 12px; font-weight: 400; color: var(--muted); overflow-wrap: anywhere}
+header {padding: 18px 18px 12px; display: flex; gap: 11px; align-items: center}
+.brand {
+  background: var(--action); color: #fff; width: 39px; height: 39px; border-radius: 12px;
+  display: grid; place-content: center; flex-shrink: 0;
+}
+.title {flex: 1; min-width: 0}
+#status {margin-top: 2px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden}
+#status.active {color: var(--accent)}
+.toggle, .test {background: var(--mint); color: var(--strong); white-space: nowrap; padding: 8px 13px}
+.toggle:disabled {background: var(--tray); color: var(--muted)}
+.toggle:hover:enabled, .test:hover:enabled {box-shadow: inset 0 0 0 1px var(--accent)}
+#metrics {padding: 0 18px 4px; font-size: 12px; line-height: 16px}
+nav {display: flex; border-bottom: 1px solid var(--line); padding: 0 18px; gap: 22px}
+nav button {
+  position: relative; border-radius: 0; display: flex; align-items: center; gap: 6px;
+  font-size: 13px; padding: 10px 2px 11px; color: var(--muted);
+}
+nav svg {width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round}
+nav button[aria-selected=true], nav button:hover {color: var(--accent)}
+nav button[aria-selected=true]::after {
+  content: ""; height: 3px; position: absolute; inset: auto 0 -1px; background: var(--accent); border-radius: 3px 3px 0 0;
+}
+fieldset {border: 0; padding: 0; margin: 0; min-width: 0}
+section {padding: 16px 18px; min-height: 323px}
+.row {display: flex; justify-content: space-between; gap: 8px; align-items: center}
+.row p {margin-top: 2px}
+.codec {margin: 14px 0 12px}
+.segments {
+  display: grid; grid-template-columns: 1fr 1fr; padding: 3px; gap: 2px; width: 176px;
+  background: var(--tray); border-radius: 9px;
+}
+.segments label {position: relative; cursor: pointer; min-width: 0}
+.segments input {position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%}
+.segments span {display: block; text-align: center; padding: 6px 2px; border-radius: 6px; color: var(--muted); font-weight: 550}
+.segments input:checked + span {
+  color: var(--strong); background: var(--paper); font-weight: 700;
+  box-shadow: 0 1px 3px #10352a20, inset 0 0 0 1px var(--edge);
+}
+.segments input:hover + span {color: var(--accent)}
+.grid {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end}
+label {display: block; min-width: 0; font-weight: 550}
+.field, #service-panel input {
+  display: flex; align-items: center; margin-top: 6px; border: 1px solid var(--edge);
+  border-radius: 8px; background: var(--field); height: 36px;
+}
+input:not([type=radio],[type=checkbox]) {width: 100%; min-width: 0; padding: 7px 10px; outline: none; font-weight: 450}
+input[type=number] {border: 0; background: transparent; appearance: textfield}
+input::-webkit-inner-spin-button {appearance: none}
+.field > span {padding-right: 10px; font-size: 11px; color: var(--muted); pointer-events: none; font-weight: 450}
+.field:focus-within, #service-panel input:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+input[aria-invalid=true], .field:has(input[aria-invalid=true]) {border-color: var(--warn) !important}
+.buffers {grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-top: 15px}
+.quality-tip {align-self: center; line-height: 1.7}
+.auto {border-top: 1px solid var(--line); padding-top: 15px; margin-top: 17px; cursor: pointer}
+#auto {
+  appearance: none; width: 34px; height: 20px; margin: 0; padding: 3px; background: var(--track);
+  cursor: pointer; border-radius: 999px; transition: background .12s;
+}
+#auto::before {
+  content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: white;
+  transition: transform .12s; box-shadow: 0 1px 3px #0002;
+}
+#auto:checked {background: var(--action)}
+#auto:checked::before {transform: translateX(14px)}
+#service-panel > label + label {margin-top: 13px}
+.optional {margin-left: 3px}
+.privacy {margin-top: 7px}
+.connection {display: flex; align-items: center; gap: 10px; margin-top: 13px; min-height: 36px}
+#connection {white-space: pre-line}
+footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  position: sticky; bottom: 0; background: var(--paper); padding: 13px 18px 16px; border-top: 1px solid var(--line);
+}
+footer p {line-height: 1.45}
+.primary {background: var(--action); color: #fff; padding: 9px 20px; white-space: nowrap}
+.primary:enabled:hover {background: #05634e}
+.success {color: var(--accent)}
+.error {color: var(--warn) !important}
+@media (prefers-reduced-motion: reduce) {* {transition: none !important}}

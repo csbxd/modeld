@@ -1,32 +1,47 @@
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
+import {beforeEach, test} from 'node:test';
+
+beforeEach(t => t.mock.timers.enable({apis:['setTimeout']}));
 
 async function worker() {
   const messages = [], targets = [], badges = [];
   const state = {};
   const listener = () => ({addListener(fn) { this.handler = fn; }});
-  const port = {
-    onMessage: listener(), onDisconnect: listener(),
-    postMessage(request) {
-      messages.push(request);
-      const {id, action} = request;
-      const result = action === 'open' ? {
-        id: 'session' + id,
-        manifest: {media: {output_fps: state.actual ?? request.target_fps, segment_count: 8}},
-        av1_vbr: {target_bps: 12e6, max_bps: 18e6}
-      } : {};
-      queueMicrotask(() => port.onMessage.handler({id, ok: true, result}));
-    }
+  const ports = [], stored = {};
+  const connectNative = () => {
+    const port = {
+      onMessage: listener(), onDisconnect: listener(), disconnects: 0,
+      disconnect() {this.disconnects++;},
+      postMessage(request) {
+        messages.push(request);
+        const {id, action} = request;
+        if (action === state.throwOn) throw Error('Post failed');
+        if (action === state.hold) return;
+        const result = action === 'open' ? {
+          id: 'session' + id,
+          manifest: {media: {output_fps: state.actual ?? request.target_fps, segment_count: 8}},
+          av1_vbr: {target_bps: 12e6, max_bps: 18e6}
+        } : action === 'config_get' || action === 'config_save' ? {configured:true} : {};
+        const response = action === state.failOn ? {id, ok:false, error:{message:'Host refused'}}
+          : {id, ok:true, result};
+        queueMicrotask(() => port.onMessage.handler(response));
+      }
+    };
+    ports.push(port);
+    return port;
   };
   const chrome = {
     runtime: {
-      getURL: () => 'chrome-extension://test/', connectNative: () => port,
+      getURL: () => 'chrome-extension://test/', connectNative,
       onMessage: listener(), onInstalled: listener()
     },
     action: {
       async setBadgeText({text}) { badges.push(text); }, setBadgeBackgroundColor() {}
     },
-    storage: {local: {async get() { return {}; }}},
+    storage: {local: {
+      async get() {return {...stored};},
+      async set(value) {Object.assign(stored, value);}
+    }},
     tabs: {onRemoved: listener()},
     scripting: {
       async executeScript({target, args}) {
@@ -44,7 +59,10 @@ async function worker() {
     chrome.runtime.onMessage.handler({type, ...values},
       {url: 'https://www.bilibili.com/video/test', tab: {id: 10}, documentId}, resolve);
   });
-  return {send, state, targets, messages, badges, port};
+  const popup = (type, values = {}) => new Promise(resolve => {
+    chrome.runtime.onMessage.handler({type, ...values}, {url:'chrome-extension://test/popup.html'}, resolve);
+  });
+  return {send, popup, state, targets, messages, badges, ports, stored, get port() {return ports.at(-1);}};
 }
 
 test('background sends the exact target FPS, AV1 rates and source, and uses the sender document', async () => {
@@ -203,4 +221,142 @@ test('a disconnected native host releases both leases even if the page has gone'
     globalThis.clearInterval = originalClear;
     await w.send('session.stop');
   }
+});
+
+test('the popup saves validated preferences locally without opening the native host', async () => {
+  const w = await worker();
+  const saved = await w.popup('config.save', {preferences:{targetFps:120,qp:14}});
+  assert.equal(saved.ok, true);
+  assert.deepEqual(Object.keys(saved.value), ['preferences']);
+  assert.equal(saved.value.preferences.targetFps, 120);
+  assert.equal(saved.value.preferences.qp, 14);
+  assert.deepEqual(w.stored, saved.value);
+  assert.equal((await w.popup('config.save', {preferences:{targetFps:90}})).ok, false);
+  assert.equal(w.stored.preferences.targetFps, 120);
+  assert.equal(w.ports.length, 0);
+  const read = await w.send('config.get');
+  assert.deepEqual(read.value, {...saved.value, service:{configured:true}});
+  assert.deepEqual(w.messages.map(m => m.action), ['config_get']);
+});
+
+test('only extension pages may change settings or test the service', async () => {
+  const w = await worker();
+  const service = {endpoint:'http://test.example',token:'test-only'};
+  const values = {service,preferences:{targetFps:120}};
+  assert.equal((await w.send('config.save', values)).ok, false);
+  assert.equal((await w.send('config.save', {preferences:values.preferences})).ok, false);
+  assert.equal((await w.send('service.test')).ok, false);
+  assert.equal(w.ports.length, 0);
+  assert.deepEqual(w.stored, {});
+  const result = await w.popup('config.save', values);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.value.service, {configured:true});
+  assert.equal(result.value.preferences.targetFps, 120);
+  assert.deepEqual(w.stored, {preferences:result.value.preferences});
+  assert.deepEqual(w.messages[0].value, service);
+  assert.equal((await w.popup('service.test')).ok, true);
+  assert.deepEqual(w.messages.map(m => m.action), ['config_save','health']);
+  w.state.failOn = 'config_save';
+  assert.equal((await w.popup('config.save', {service,preferences:{targetFps:60}})).ok, false);
+  assert.equal(w.stored.preferences.targetFps, 120);
+});
+
+test('idle disconnect is debounced and a late disconnect cannot disrupt the new port', async t => {
+  const w = await worker();
+  await w.send('config.get');
+  const first = w.port;
+  t.mock.timers.tick(14000);
+  await w.popup('service.test');
+  t.mock.timers.tick(14999);
+  assert.equal(first.disconnects, 0);
+  t.mock.timers.tick(1);
+  assert.equal(first.disconnects, 1);
+  assert.equal(w.ports.length, 1);
+  try {
+    const old = (await w.send('session.open',{targetFps:60})).value.created.id;
+    assert.equal(w.ports.length, 2);
+    first.onDisconnect.handler();
+    t.mock.timers.tick(60000);
+    assert.equal(w.port.disconnects, 0);
+    assert.equal((await w.send('media.init',{session:old})).ok, true);
+  } finally {
+    await w.send('session.stop');
+  }
+  t.mock.timers.tick(15000);
+  assert.equal(w.port.disconnects, 1);
+  await w.send('session.stop');
+  assert.equal(w.ports.length, 2);
+});
+
+test('in-flight requests including the last close postpone idle disconnect', async t => {
+  const w = await worker();
+  w.state.hold = 'health';
+  const pending = w.popup('service.test');
+  const health = w.messages.at(-1);
+  await w.send('config.get');
+  t.mock.timers.tick(50000);
+  assert.equal(w.port.disconnects, 0);
+  w.port.onMessage.handler({id:health.id,ok:true,result:{status:'ready'}});
+  assert.equal((await pending).ok, true);
+  t.mock.timers.tick(14000);
+  await w.send('session.open', {targetFps:60});
+  w.state.hold = 'close';
+  const stopping = w.send('session.stop');
+  const close = w.messages.at(-1);
+  assert.equal(close.action, 'close');
+  t.mock.timers.tick(30000);
+  assert.equal(w.port.disconnects, 0);
+  w.port.onMessage.handler({id:close.id,ok:true,result:null});
+  await stopping;
+  t.mock.timers.tick(15000);
+  assert.equal(w.port.disconnects, 1);
+});
+
+test('host errors, timeouts and a rejected open all release the idle port', async t => {
+  for (const kind of ['failOn','throwOn','hold','open']) {
+    const w = await worker();
+    if (kind === 'open') w.state.failOn = 'open';
+    else w.state[kind] = 'health';
+    const request = kind === 'open' ? w.send('session.open',{targetFps:60}) : w.popup('service.test');
+    if (kind === 'hold') t.mock.timers.tick(120000);
+    assert.equal((await request).ok, false);
+    t.mock.timers.tick(15000);
+    assert.equal(w.port.disconnects, 1);
+    assert.equal(w.ports.length, 1);
+  }
+});
+
+test('a canceled open keeps the host for its late response and closes exactly once', async t => {
+  const w = await worker();
+  w.state.hold = 'open';
+  const opening = w.send('session.open', {targetFps:60});
+  await new Promise(resolve => setImmediate(resolve));
+  const request = w.messages.at(-1);
+  assert.equal(request.action, 'open');
+  await w.send('session.stop');
+  t.mock.timers.tick(30000);
+  assert.equal(w.port.disconnects, 0);
+  w.port.onMessage.handler({id:request.id,ok:true,result:{id:'late-session'}});
+  assert.equal((await opening).ok, false);
+  assert.deepEqual(w.messages.map(m => m.action), ['open','close']);
+  assert.equal(w.messages.at(-1).session, 'late-session');
+  t.mock.timers.tick(15000);
+  assert.equal(w.port.disconnects, 1);
+  assert.equal(w.ports.length, 1);
+});
+
+test('partial media messages block idle teardown after the tab closes', async t => {
+  const w = await worker();
+  const session = (await w.send('session.open', {targetFps:60})).value.created.id;
+  w.state.hold = 'segment';
+  const transfer = w.send('media.segment', {session,index:1});
+  const {id} = w.messages.at(-1);
+  w.port.onMessage.handler({id, ok:true, data:'YWJj', done:false, bytes:4});
+  await globalThis.chrome.tabs.onRemoved.handler(10);
+  t.mock.timers.tick(30000);
+  assert.equal(w.port.disconnects, 0);
+  w.port.onMessage.handler({id, ok:true, data:'ZA==', done:true, bytes:4});
+  assert.deepEqual((await transfer).value, {base64:'YWJjZA==',bytes:4});
+  t.mock.timers.tick(15000);
+  assert.equal(w.port.disconnects, 1);
 });

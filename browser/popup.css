@@ -153,4 +153,14 @@ footer p {line-height: 1.45; text-wrap: balance; overflow: auto; max-height: min
   footer {padding-block: 8px}
 }
 
-.help {font-size:12px; color:var(--muted); margin:5px 0 0; line-height:1.5}
+#sites {border-bottom: 1px solid var(--line); padding-block: 11px 13px}
+#sites .auto {margin-top: 9px}
+.site-copy {display: flex; flex-direction: column; gap: 1px; min-width: 0}
+.site-copy strong {font-weight: 650}
+.site-copy > span, .help {font-size: 12px; color: var(--muted); font-weight: 400}
+.help {margin-top: 10px; line-height: 1.5}
+@media (max-height: 450px) {
+  #sites {padding-block: 6px 10px}
+  #sites .auto {margin-top: 6px}
+  .help {margin-top: 7px}
+}

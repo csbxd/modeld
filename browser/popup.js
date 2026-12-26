@@ -119,7 +119,6 @@ async function action(work) {
   } finally {
     busy = false;
     buttons();
-    if (work === load && loaded && !saved.service.configured) showService();
   }
 }
 async function load() {
@@ -128,7 +127,7 @@ async function load() {
   loaded = true;
   if (saved.sites?.youtube || saved.sites?.universal) refresh();
   connectionNotice();
-  message('result', '下次开启插帧时生效');
+  message('result', saved.service.configured ? '下次开启插帧时生效' : '请先点“服务连接”配置服务');
 }
 async function save() {
   const values = {preferences:readPreferences()};
@@ -224,7 +223,7 @@ async function refresh() {
       (isUniversal(tab?.url) && saved?.sites?.universal);
     if (!supportedSite && !/^https:\/\/(?:www|m)\.bilibili\.com\/(?:video|bangumi\/play)\//.test(tab?.url || '')) {
       active = canToggle = false;
-      message('status',isYoutube(tab?.url) ? '请在下方开启 YouTube 支持' : '在支持的视频页开启插帧');
+      message('status',isYoutube(tab?.url) ? '请在下方开启 YouTube 插帧' : '在支持的视频页开启插帧');
       $('metrics').hidden = true;
       return;
     }

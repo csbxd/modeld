@@ -16,7 +16,7 @@ set_source_files_properties("${MODELD_SOURCE}/src/rife.cpp" PROPERTIES
     COMPILE_DEFINITIONS "modeld_pack_nv12=benchmark_pack_nv12")
 target_include_directories(rife-under-test PUBLIC "${MODELD_SOURCE}/include")
 target_include_directories(rife-under-test SYSTEM PRIVATE "${SDK_ROOT}/include")
-target_link_libraries(rife-under-test PUBLIC CUDA::cudart OpenSSL::Crypto
+target_link_libraries(rife-under-test PUBLIC CUDA::cudart CUDA::cuda_driver OpenSSL::Crypto
     PRIVATE ${TRT_LIBRARY} ${ONNX_LIBRARY})
 add_executable(rife-bench bench.cpp)
 target_link_libraries(rife-bench PRIVATE rife-under-test nlohmann_json::nlohmann_json)

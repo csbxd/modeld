@@ -5,12 +5,14 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <cuda.h>
 #include <cuda_runtime.h>
 #include <fstream>
 #include <iostream>
 #include <limits>
 #include <map>
 #include <openssl/evp.h>
+#include <optional>
 #include <stdexcept>
 #include <unistd.h>
 namespace {
@@ -238,6 +240,125 @@ extern "C" cudaError_t modeld_pack_nv12(const float *, uint8_t *, uint8_t *, int
 extern "C" cudaError_t modeld_rgb_to_nv12(const uint8_t *, uint8_t *, uint8_t *, int, int, int, int,
                                           cudaStream_t);
 namespace modeld {
+// The GPU worker completes one whole segment before the next. Unlike model
+// weights, activation memory and input/output bindings may therefore be shared
+// by profiles. Never share storage between overlapping inference streams.
+struct Rife::Workspace {
+    struct Block {
+        // GPU graphs capture addresses. Reserve address space once, then
+        // map physical memory only as larger profiles need it.
+        uint8_t *data = nullptr;
+        CUdeviceptr base = 0;
+        size_t capacity = 0;
+        static constexpr size_t reserve_bytes = 8ULL << 30;
+        std::vector<std::pair<CUdeviceptr, size_t>> mappings;
+        Block() = default;
+        Block(const Block &) = delete;
+        Block &operator=(const Block &) = delete;
+        static void check(CUresult result) {
+            if (result == CUDA_SUCCESS)
+                return;
+            const char *msg = nullptr;
+            cuGetErrorString(result, &msg);
+            throw std::runtime_error(std::string("CUDA VMM: ") + (msg ? msg : "unknown error"));
+        }
+        ~Block() {
+            if (!base && data)
+                cudaFree(data);
+            for (const auto &[pointer, length] : mappings)
+                cuMemUnmap(pointer, length);
+            if (base)
+                cuMemAddressFree(base, reserve_bytes);
+        }
+        void trim(size_t bytes = 0) {
+            while (!mappings.empty() && capacity > bytes) {
+                const auto [ptr, n] = mappings.back();
+                check(cuMemUnmap(ptr, n));
+                capacity -= n;
+                mappings.pop_back();
+            }
+        }
+        void ensure(size_t bytes) {
+            if (!base && data) {
+                if (capacity < bytes)
+                    throw std::runtime_error("CUDA workspace capacity changed");
+                return;
+            }
+            // Only a profile switch changes the request. A switch is serialized
+            // after all prior outputs. Release whole trailing mappings on a
+            // large downshift, ignoring page rounding and small shape changes.
+            if (capacity > bytes + (64ULL << 20))
+                trim(bytes);
+            if (bytes <= capacity)
+                return;
+            CUmemAllocationProp prop{};
+            prop.type = CU_MEM_ALLOCATION_TYPE_PINNED;
+            prop.location.type = CU_MEM_LOCATION_TYPE_DEVICE;
+            check(cuCtxGetDevice(&prop.location.id));
+            size_t granularity = 0;
+            check(cuMemGetAllocationGranularity(&granularity, &prop,
+                                                CU_MEM_ALLOC_GRANULARITY_MINIMUM));
+            const size_t wanted = ((bytes + granularity - 1) / granularity) * granularity;
+            if (wanted > reserve_bytes)
+                throw std::runtime_error("TensorRT workspace exceeds reserved address range");
+            if (!base) {
+                check(cuMemAddressReserve(&base, reserve_bytes, granularity, 0, 0));
+                data = reinterpret_cast<uint8_t *>(base);
+            }
+            mappings.reserve(mappings.size() + 1);
+            const auto start = base + capacity;
+            const auto delta = wanted - capacity;
+            CUmemGenericAllocationHandle handle{};
+            check(cuMemCreate(&handle, delta, &prop, 0));
+            const auto map = cuMemMap(start, delta, 0, handle, 0);
+            cuMemRelease(handle);
+            check(map);
+            CUmemAccessDesc access{};
+            access.location = prop.location;
+            access.flags = CU_MEM_ACCESS_FLAGS_PROT_READWRITE;
+            const auto result = cuMemSetAccess(start, delta, &access, 1);
+            if (result != CUDA_SUCCESS) {
+                cuMemUnmap(start, delta);
+                check(result);
+            }
+            mappings.emplace_back(start, delta);
+            capacity = wanted;
+        }
+    };
+    static constexpr size_t streams = 2;
+    std::array<std::shared_ptr<Block>, streams> blocks;
+    std::optional<bool> vmm;
+    std::shared_ptr<Block> acquire(size_t stream, size_t bytes) {
+        auto &block = blocks.at(stream);
+        if (!vmm.has_value()) {
+            CUdevice device;
+            int supported = 0;
+            Block::check(cuCtxGetDevice(&device));
+            Block::check(cuDeviceGetAttribute(
+                &supported, CU_DEVICE_ATTRIBUTE_VIRTUAL_ADDRESS_MANAGEMENT_SUPPORTED, device));
+            vmm = supported != 0;
+        }
+        if (!*vmm) {
+            // Keep older devices functional. A CUDA graph pins its addresses,
+            // so replace only the pool head on growth. Older profiles retain
+            // their own fixed allocation until eviction.
+            if (!block || block->capacity < bytes) {
+                auto fixed = std::make_shared<Block>();
+                cu(cudaMalloc(&fixed->data, bytes));
+                fixed->capacity = bytes;
+                block = std::move(fixed);
+            }
+            return block;
+        }
+        if (!block)
+            block = std::make_shared<Block>();
+        block->ensure(bytes);
+        return block;
+    }
+};
+std::shared_ptr<Rife::Workspace> Rife::make_workspace() {
+    return std::make_shared<Workspace>();
+}
 struct Rife::Impl {
     // The TensorRT logger is shared by all cached resolution profiles.
     static Logger logger;
@@ -245,7 +366,10 @@ struct Rife::Impl {
     std::unique_ptr<nvinfer1::IRuntime> runtime;
     std::unique_ptr<nvinfer1::ICudaEngine> engine;
 
+    std::shared_ptr<Workspace> workspace;
     struct Slot {
+        std::shared_ptr<Workspace::Block> storage;
+        size_t storage_size = 0;
         std::unique_ptr<nvinfer1::IRuntimeCache> cache;
         std::unique_ptr<nvinfer1::IRuntimeConfig> config;
         std::unique_ptr<nvinfer1::IExecutionContext> context;
@@ -259,13 +383,11 @@ struct Rife::Impl {
             if (graph)
                 cudaGraphDestroy(graph);
             context.reset();
-            cudaFree(input);
-            cudaFree(output);
             if (stream)
                 cudaStreamDestroy(stream);
         }
     };
-    static constexpr size_t streams = 2;
+    static constexpr size_t streams = Workspace::streams;
     std::array<Slot, streams> slots;
     size_t next_slot = 0;
     cudaStream_t transfer = nullptr;
@@ -334,8 +456,10 @@ struct Rife::Impl {
     }
 };
 Logger Rife::Impl::logger;
-Rife::Rife(const std::filesystem::path &model, const std::filesystem::path &directory, int w, int h)
+Rife::Rife(const std::filesystem::path &model, const std::filesystem::path &directory, int w, int h,
+           std::shared_ptr<Workspace> workspace)
     : impl(std::make_unique<Impl>(w, h)) {
+    impl->workspace = workspace ? std::move(workspace) : make_workspace();
     if (!supported_dimensions(w, h))
         throw std::runtime_error(
             "Supported native dimensions: even sizes, long side <= 1920, short side <= 1080");
@@ -432,11 +556,9 @@ Rife::Rife(const std::filesystem::path &model, const std::filesystem::path &dire
         for (auto &event : image.consumed)
             cu(cudaEventCreateWithFlags(&event, cudaEventDisableTiming));
     }
+    size_t stream_index = 0;
     for (auto &s : impl->slots) {
         cu(cudaStreamCreateWithFlags(&s.stream, cudaStreamNonBlocking));
-        cu(cudaMalloc(&s.input, pixels * 7 * sizeof(float)));
-        cu(cudaMalloc(&s.output, pixels * 3 * sizeof(float)));
-        cu(cudaMemsetAsync(s.input, 0, pixels * 7 * sizeof(float), s.stream));
         s.config.reset(impl->engine->createRuntimeConfig());
         if (!s.config)
             throw std::runtime_error("Cannot create TensorRT-RTX runtime config");
@@ -445,9 +567,23 @@ Rife::Rife(const std::filesystem::path &model, const std::filesystem::path &dire
             s.cache && !compiled.empty() && s.cache->deserialize(compiled.data(), compiled.size());
         if (!s.cache || !s.config->setRuntimeCache(*s.cache))
             throw std::runtime_error("Cannot enable TensorRT-RTX runtime cache");
+        s.config->setExecutionContextAllocationStrategy(
+            nvinfer1::ExecutionContextAllocationStrategy::kUSER_MANAGED);
         s.context.reset(impl->engine->createExecutionContext(s.config.get()));
         if (!s.context)
             throw std::runtime_error("Cannot create RIFE execution context");
+        const auto activation_bytes = impl->engine->getDeviceMemorySizeV2();
+        if (activation_bytes <= 0)
+            throw std::runtime_error("Invalid TensorRT-RTX activation size");
+        constexpr auto aligned = [](size_t n) { return (n + 255) & ~size_t(255); };
+        const size_t input_offset = aligned(activation_bytes);
+        const size_t output_offset = input_offset + aligned(pixels * 7 * sizeof(float));
+        s.storage_size = output_offset + pixels * 3 * sizeof(float);
+        s.storage = impl->workspace->acquire(stream_index++, s.storage_size);
+        s.context->setDeviceMemoryV2(s.storage->data, activation_bytes);
+        s.input = reinterpret_cast<float *>(s.storage->data + input_offset);
+        s.output = reinterpret_cast<float *>(s.storage->data + output_offset);
+        cu(cudaMemsetAsync(s.input, 0, pixels * 7 * sizeof(float), s.stream));
         if (!s.context->setTensorAddress(input.c_str(), s.input) ||
             !s.context->setTensorAddress(output.c_str(), s.output))
             throw std::runtime_error("Cannot bind RIFE tensors");
@@ -472,8 +608,10 @@ Rife::Rife(const std::filesystem::path &model, const std::filesystem::path &dire
             }
         }
     }
-    std::cerr << "[modeld] Ready: RIFE 4.26 Heavy FP32, " << w << 'x' << h
-              << ", CUDA Graph, two streams\n";
+    std::cerr << "[modeld] Ready: RIFE 4.26 Heavy FP32, " << w << 'x' << h << ", CUDA Graph, "
+              << Impl::streams << " streams, "
+              << (impl->workspace->vmm.value_or(false) ? "shared VMM" : "fixed GPU storage")
+              << '\n';
 }
 Rife::~Rife() = default;
 int Rife::width() const {
@@ -481,6 +619,11 @@ int Rife::width() const {
 }
 int Rife::height() const {
     return impl->h;
+}
+void Rife::trim() {
+    cu(cudaSetDevice(0));
+    for (auto &s : impl->slots)
+        s.storage->trim();
 }
 void Rife::enqueue(int slot, const Image &a, const Image &b, float t, uint8_t *y, uint8_t *uv,
                    int yp, int uvp) {
@@ -503,6 +646,7 @@ void Rife::enqueue(int slot, const Image &a, const Image &b, float t, uint8_t *y
         }
         const auto index = impl->next_slot++ % impl->slots.size();
         auto &s = impl->slots[index];
+        s.storage->ensure(s.storage_size);
         auto &first = impl->upload(a);
         auto &last = impl->upload(b);
         cu(cudaStreamWaitEvent(s.stream, first.uploaded));

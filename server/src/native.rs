@@ -22,6 +22,7 @@ struct RawSegment {
 }
 extern "C" {
     fn modeld_context_create(model: *const c_char, cache: *const c_char) -> *mut c_void;
+    fn modeld_context_trim_if_idle(context: *mut c_void) -> c_int;
     fn modeld_context_free(context: *mut c_void);
     fn modeld_cancel_token_create() -> *mut c_void;
     fn modeld_cancel_token_set(token: *mut c_void);
@@ -112,6 +113,13 @@ pub struct Backend {
 unsafe impl Send for Backend {}
 unsafe impl Sync for Backend {}
 impl Backend {
+    pub fn trim_if_idle(&self) -> Result<()> {
+        if unsafe { modeld_context_trim_if_idle(self.ptr.as_ptr()) } != 0 {
+            return Err(error());
+        }
+        Ok(())
+    }
+
     pub fn new(model: &str, cache: &str) -> Result<Arc<Self>> {
         let model = cstring(model)?;
         let cache = cstring(cache)?;

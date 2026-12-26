@@ -2,9 +2,11 @@
 #include "modeld/media.hpp"
 #include "modeld/native.h"
 #include <algorithm>
+#include <chrono>
 #include <limits>
 #include <map>
 #include <mutex>
+#include <optional>
 namespace {
 thread_local std::string last_error;
 thread_local int last_status = 500;
@@ -24,10 +26,30 @@ void record_error() {
 }
 struct Context {
     std::filesystem::path model, cache;
+    // RIFE profile construction, warmup, and every outstanding output must
+    // finish before another profile or the idle reaper can reuse the workspace.
     std::mutex mutex;
+    using Clock = std::chrono::steady_clock;
+    std::optional<Clock::time_point> release_after;
+    struct RenderGuard {
+        Context &context;
+        std::lock_guard<std::mutex> lock{context.mutex};
+        ~RenderGuard() {
+            context.release_after = Clock::now() + std::chrono::seconds(5);
+        }
+    };
+    void trim_if_idle() {
+        std::unique_lock lock(mutex, std::try_to_lock);
+        if (!lock || !release_after || Clock::now() < *release_after)
+            return;
+        if (!profiles.empty())
+            profiles.begin()->second->trim();
+        release_after.reset();
+    }
+    // The pool disappears automatically with the last live profile.
+    std::weak_ptr<modeld::Rife::Workspace> workspace;
     std::map<std::pair<int, int>, std::shared_ptr<modeld::Rife>> profiles;
     std::shared_ptr<modeld::Rife> get(int width, int height) {
-        std::lock_guard lock(mutex);
         const auto key = std::pair(width, height);
         if (!profiles.contains(key)) {
             if (profiles.size() >= 4) {
@@ -38,12 +60,18 @@ struct Context {
                     throw modeld::Error(429, "All inference profiles are active");
                 profiles.erase(unused);
             }
-            profiles[key] = std::make_shared<modeld::Rife>(model, cache, width, height);
+            auto shared = workspace.lock();
+            if (!shared) {
+                shared = modeld::Rife::make_workspace();
+                workspace = shared;
+            }
+            profiles[key] = std::make_shared<modeld::Rife>(model, cache, width, height, shared);
         }
         return profiles.at(key);
     }
 };
 struct NativeStream {
+    Context *backend = nullptr;
     std::shared_ptr<std::atomic<bool>> canceled;
     std::unique_ptr<modeld::MediaStream> media;
     std::string description;
@@ -64,11 +92,22 @@ void *modeld_context_create(const char *model, const char *cache) {
         auto context = std::make_unique<Context>();
         context->model = model;
         context->cache = cache;
-        context->get(1920, 1080);
+        // Fail fast on a bad engine, keeping the warm graph but releasing
+        // temporary device storage until the first interpolated frame.
+        context->get(1920, 1080)->trim();
         return context.release();
     } catch (...) {
         record_error();
         return nullptr;
+    }
+}
+int modeld_context_trim_if_idle(void *context) {
+    try {
+        static_cast<Context *>(context)->trim_if_idle();
+        return 0;
+    } catch (...) {
+        record_error();
+        return -1;
     }
 }
 void modeld_context_free(void *context) {
@@ -123,6 +162,7 @@ static void *open_media(void *context, const modeld::Json &request, const char *
         const auto &selection = request.at("tracks");
         modeld::TrackSelection tracks{selection.at("audio"), selection.at("subtitles")};
         auto stream = std::make_unique<NativeStream>();
+        stream->backend = backend;
         stream->canceled = static_cast<CancelToken *>(cancel_token)->value;
         stream->media = std::make_unique<modeld::MediaStream>(
             std::move(video), std::move(audio), tracks, settings,
@@ -183,9 +223,10 @@ int modeld_stream_render(void *stream, uint64_t index, ModeldSegment *out) {
     try {
         if (index > 604800)
             throw modeld::Error(404, "Segment does not exist");
+        auto *native = static_cast<NativeStream *>(stream);
+        Context::RenderGuard guard{*native->backend};
         transfer(
-            std::make_unique<modeld::Segment>(
-                static_cast<NativeStream *>(stream)->media->render(static_cast<int64_t>(index))),
+            std::make_unique<modeld::Segment>(native->media->render(static_cast<int64_t>(index))),
             out);
         return 0;
     } catch (...) {

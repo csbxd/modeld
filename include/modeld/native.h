@@ -13,6 +13,7 @@ typedef struct {
     void *owner;
 } ModeldSegment;
 void *modeld_context_create(const char *model, const char *cache);
+int modeld_context_trim_if_idle(void *context);
 void modeld_context_free(void *context);
 void *modeld_cancel_token_create(void);
 void modeld_cancel_token_set(void *token);

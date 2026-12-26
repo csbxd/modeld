@@ -18,7 +18,7 @@
         "externalToolbar": false,
         "nativeQuality": "0",
         "media": {
-          "time": 67.481481,
+          "time": 1.358497,
           "duration": 259,
           "paused": false,
           "ready": 4,
@@ -27,12 +27,12 @@
           "rate": 1,
           "volume": 0.37,
           "muted": true,
-          "frames": 898,
+          "frames": 45,
           "dropped": 0,
           "buffered": [
             [
-              50,
-              139.999999
+              0,
+              15.046529
             ]
           ]
         },
@@ -54,11 +54,11 @@
           "height": 360,
           "muted": true,
           "ready": 4,
-          "driftMs": -25
+          "driftMs": -34
         },
         "nativeQuality": "0",
         "media": {
-          "time": 75.910959,
+          "time": 5.535553,
           "duration": 259,
           "paused": false,
           "ready": 4,
@@ -67,12 +67,12 @@
           "rate": 1,
           "volume": 0.37,
           "muted": true,
-          "frames": 435,
-          "dropped": 99,
+          "frames": 95,
+          "dropped": 49,
           "buffered": [
             [
-              50,
-              145.449794
+              0,
+              24.999999
             ]
           ]
         },
@@ -80,7 +80,7 @@
         "sameSource": true,
         "originalDash": true
       },
-      "switchMs": 7687,
+      "switchMs": 3583,
       "playing": {
         "state": "on",
         "fps": 60,
@@ -99,7 +99,7 @@
         },
         "nativeQuality": "0",
         "media": {
-          "time": 81.239034,
+          "time": 10.840902,
           "duration": 259,
           "paused": false,
           "ready": 4,
@@ -108,12 +108,12 @@
           "rate": 1,
           "volume": 0.37,
           "muted": true,
-          "frames": 756,
-          "dropped": 101,
+          "frames": 415,
+          "dropped": 52,
           "buffered": [
             [
-              65,
-              149.999999
+              0,
+              45.13959
             ]
           ]
         },
@@ -121,9 +121,9 @@
         "sameSource": true,
         "originalDash": true
       },
-      "advance": 5.328074999999998,
-      "frames": 321,
-      "dropped": 2,
+      "advance": 5.305349,
+      "frames": 320,
+      "dropped": 3,
       "steady": {
         "state": "on",
         "fps": 60,
@@ -142,7 +142,7 @@
         },
         "nativeQuality": "0",
         "media": {
-          "time": 83.469782,
+          "time": 13.047775,
           "duration": 259,
           "paused": false,
           "ready": 4,
@@ -151,12 +151,12 @@
           "rate": 1,
           "volume": 0.37,
           "muted": true,
-          "frames": 889,
-          "dropped": 105,
+          "frames": 547,
+          "dropped": 52,
           "buffered": [
             [
-              65,
-              150.465305
+              0,
+              45.13959
             ]
           ]
         },
@@ -185,7 +185,7 @@
         },
         "nativeQuality": "0",
         "media": {
-          "time": 83.484308,
+          "time": 13.049268,
           "duration": 259,
           "paused": false,
           "ready": 4,
@@ -194,12 +194,12 @@
           "rate": 1,
           "volume": 0.37,
           "muted": true,
-          "frames": 891,
-          "dropped": 105,
+          "frames": 547,
+          "dropped": 52,
           "buffered": [
             [
-              65,
-              150.465305
+              0,
+              45.13959
             ]
           ]
         },
@@ -225,7 +225,7 @@
         },
         "nativeQuality": "0",
         "media": {
-          "time": 87.208327,
+          "time": 17.139815,
           "duration": 259,
           "paused": false,
           "ready": 4,
@@ -234,12 +234,12 @@
           "rate": 1,
           "volume": 0.37,
           "muted": true,
-          "frames": 1114,
-          "dropped": 109,
+          "frames": 793,
+          "dropped": 52,
           "buffered": [
             [
-              65,
-              150.465305
+              0,
+              54.999999
             ]
           ]
         },
@@ -247,7 +247,7 @@
         "sameSource": true,
         "originalDash": true
       },
-      "switchMs": 3446,
+      "switchMs": 3816,
       "playing": {
         "state": "on",
         "fps": 120,
@@ -266,7 +266,7 @@
         },
         "nativeQuality": "0",
         "media": {
-          "time": 92.570639,
+          "time": 22.440529,
           "duration": 259,
           "paused": false,
           "ready": 4,
@@ -275,12 +275,12 @@
           "rate": 1,
           "volume": 0.37,
           "muted": true,
-          "frames": 1714,
-          "dropped": 174,
+          "frames": 1384,
+          "dropped": 102,
           "buffered": [
             [
-              65,
-              160.496325
+              5,
+              59.999999
             ]
           ]
         },
@@ -288,9 +288,9 @@
         "sameSource": true,
         "originalDash": true
       },
-      "advance": 5.362312000000003,
-      "frames": 600,
-      "dropped": 65,
+      "advance": 5.300714000000003,
+      "frames": 591,
+      "dropped": 50,
       "steady": {
         "state": "on",
         "fps": 120,
@@ -309,7 +309,7 @@
         },
         "nativeQuality": "0",
         "media": {
-          "time": 94.787584,
+          "time": 24.644694,
           "duration": 259,
           "paused": false,
           "ready": 4,
@@ -318,12 +318,12 @@
           "rate": 1,
           "volume": 0.37,
           "muted": true,
-          "frames": 1980,
-          "dropped": 178,
+          "frames": 1648,
+          "dropped": 103,
           "buffered": [
             [
-              65,
-              164.999999
+              5,
+              60.186121
             ]
           ]
         },
@@ -344,7 +344,7 @@
     "externalToolbar": false,
     "nativeQuality": "0",
     "media": {
-      "time": 67.464322,
+      "time": 1.353745,
       "duration": 259,
       "paused": false,
       "ready": 4,
@@ -353,12 +353,12 @@
       "rate": 1,
       "volume": 0.37,
       "muted": true,
-      "frames": 897,
+      "frames": 45,
       "dropped": 0,
       "buffered": [
         [
-          50,
-          139.999999
+          0,
+          15.046529
         ]
       ]
     },
@@ -369,8 +369,8 @@
   "switchEvents": [
     {
       "event": "playing",
-      "at": 111657,
-      "time": 67.247408
+      "at": 2595,
+      "time": 1.041039
     }
   ],
   "seek": {
@@ -400,12 +400,12 @@
       "rate": 1,
       "volume": 0.37,
       "muted": true,
-      "frames": 2013,
-      "dropped": 178,
+      "frames": 1652,
+      "dropped": 103,
       "buffered": [
         [
-          65,
-          165.511835
+          115.356734,
+          130.403264
         ]
       ]
     },
@@ -432,12 +432,12 @@
       "rate": 1,
       "volume": 0.37,
       "muted": true,
-      "frames": 1715,
-      "dropped": 4,
+      "frames": 746,
+      "dropped": 0,
       "buffered": [
         [
-          65,
-          165.511835
+          115.356734,
+          130.403264
         ]
       ]
     },
@@ -449,22 +449,22 @@
   "events": [
     {
       "event": "playing",
-      "at": 111657,
-      "time": 67.247408
+      "at": 2595,
+      "time": 1.041039
     },
     {
       "event": "pause",
-      "at": 139428,
-      "time": 94.811082
+      "at": 26246,
+      "time": 24.645882
     },
     {
       "event": "seeking",
-      "at": 139638,
+      "at": 26456,
       "time": 120
     },
     {
       "event": "seeked",
-      "at": 139663,
+      "at": 27348,
       "time": 120
     }
   ]

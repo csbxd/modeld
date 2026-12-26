@@ -208,3 +208,16 @@ test('the old toolbar is identified by its shadow controls and only its measured
     }
   }
 });
+
+
+test('a failed selection leaves the Bilibili picture clear and retains the error in its menu', () => {
+  const {context, ui, menu} = fixture();
+  const player = new Element('div','bpx-player-container');
+  context.document.append(player);
+  ui.update({phase:'off',fps:0,error:'Unable to prepare video'});
+  assert.equal(player.children.length,0);
+  assert.equal(menu.dataset.modeldError,'Unable to prepare video');
+  assert.equal(menu.children[0].title,'Unable to prepare video');
+  ui.update({phase:'off',fps:0,error:''});
+  assert.equal(menu.dataset.modeldError,undefined);
+});

@@ -219,18 +219,22 @@ const fps = n => String(Number(n.toFixed(2)));
 function playbackStatus(summary, style = '', detail = '', state) {
   message('status',summary,style);
   $('status').title = summary;
+  $('live').setAttribute('data-state',style);
   message('metrics',detail,state?.error || style === 'error' ? 'error' : '');
   $('metrics').hidden = !detail;
   const measured = state?.effective && !state.paused && Number.isFinite(state.presentedFps) &&
     state.presentedFps >= 0;
   const drops = Number.isSafeInteger(state?.frames) && state.frames > 0 &&
-    Number.isSafeInteger(state.dropped) && state.dropped >= 0;
+    Number.isSafeInteger(state.dropped) && state.dropped >= 0 && state.dropped <= state.frames;
   const buffer = Number.isFinite(state?.ahead) && state.ahead >= 0;
-  $('statistics').hidden = !(state?.effective || (state?.active && (buffer || drops)));
+  $('statistics').hidden = !(state?.effective || (state?.active && ((buffer && state.ahead > 0) || drops)));
   $('live').hidden = !detail && $('statistics').hidden;
   message('presented', measured ? Number(state.presentedFps.toFixed(1)) + ' 帧/秒'
     : !state?.effective ? '—' : state.paused ? '已暂停' : '采样中');
   message('ahead', buffer ? state.ahead.toFixed(1) + ' 秒' : '—');
+  const percent = drops ? 100 * state.dropped / state.frames : 0;
+  const rate = percent > 0 && percent < 0.01 ? '<0.01' : String(+percent.toFixed(2));
+  message('drop-label', drops ? '掉帧 ' + rate + '%' : '掉帧 / 总帧');
   message('dropped', drops ? state.dropped + ' / ' + state.frames : '—');
 }
 

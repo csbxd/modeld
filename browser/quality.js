@@ -11,8 +11,7 @@
     '.bpx-player-ctrl-quality-menu[data-modeld-active] > .bpx-state-active:not([data-modeld-fps]) { color: inherit !important }',
     '.bpx-player-ctrl-quality-menu > [data-modeld-fps][aria-checked="true"] { color: #00aeec !important }',
     '.bpx-player-ctrl-quality-menu > [data-modeld-fps]:focus-visible { outline: 2px solid #00aeec; outline-offset: -2px }',
-    '.bpx-player-ctrl-quality-menu [data-modeld-fps] .modeld-badge { position: absolute; right: 12px; height: 16px; padding: 0 5px; border-radius: 8px; font-size: 12px; color: #60d5ff; border: 1px solid currentColor; box-sizing: border-box; line-height: 14px }',
-    '.modeld-notice { position:absolute; bottom:68px; left:20px; z-index:100; max-width:calc(100% - 40px); padding:8px 12px; box-sizing:border-box; border-radius:5px; background:rgba(20,20,20,.9); color:white; font:14px/1.5 system-ui,sans-serif; pointer-events:none; overflow-wrap:anywhere }'
+    '.bpx-player-ctrl-quality-menu [data-modeld-fps] .modeld-badge { position: absolute; right: 12px; height: 16px; padding: 0 5px; border-radius: 8px; font-size: 12px; color: #60d5ff; border: 1px solid currentColor; box-sizing: border-box; line-height: 14px }'
   ].join('\n');
 
   function option(fps) {
@@ -68,20 +67,9 @@
     const style = document.createElement('style');
     style.className = 'modeld-quality-style';
     style.textContent = styles;
-    const notice = document.createElement('div');
-    notice.className = 'modeld-notice';
-    notice.setAttribute('role', 'status');
-    let control, list, timer, replay;
+    let control, list, replay;
     let state = {phase: 'off', error: '', fps: 0};
 
-    function noticeText(message) {
-      clearTimeout(timer);
-      notice.remove();
-      if (!message) return;
-      notice.textContent = message;
-      document.querySelector('.bpx-player-container')?.append(notice);
-      timer = setTimeout(() => notice.remove(), 6000);
-    }
     function render() {
       if (!list) return;
       const {phase, fps, error, detail} = state;
@@ -181,7 +169,6 @@
     return {
       mount,
       update(value) {
-        if (value.error !== state.error) noticeText(value.error);
         state = value;
         render();
       }

@@ -400,13 +400,20 @@ chrome.permissions?.onAdded.addListener(({origins = []}) => {
   if (origins.includes(youtubeOrigin)) syncSites({key:'youtube',value:true}).catch(() => {});
   if (universalOrigins.some(s => origins.includes(s))) syncSites({key:'universal',value:true}).catch(() => {});
 });
-chrome.permissions?.onRemoved.addListener(() => {
+function refreshPermissions() {
   syncSites().then(enabled => {
     for (const [id,state] of tabs) if (state.stream && !enabled[state.site]) stop(id);
     chrome.tabs.query({}).then(all => {
       for (const t of all) chrome.tabs.sendMessage(t.id,{type:'modeld.permissions',enabled}).catch(() => {});
     });
   }).catch(() => {});
+}
+chrome.permissions?.onRemoved.addListener(({origins = []}) => {
+  // Dropping wildcard access can briefly clear a narrower YouTube grant.
+  // Allow the popup's same-click request to settle before tearing down its
+  // already-open player. Site requests still check actual permissions.
+  if (origins.some(origin => universalOrigins.includes(origin))) setTimeout(refreshPermissions,350);
+  else refreshPermissions();
 });
 chrome.runtime.onStartup?.addListener(() => syncSites().catch(() => {}));
 chrome.runtime.onInstalled.addListener(async details=>{

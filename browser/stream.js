@@ -57,7 +57,10 @@
       this.controller = new AbortController();
       this.active = true;
       this.generation = 0;
-      clock.addEventListener('seeking', () => {this.generation++;}, {signal:this.controller.signal});
+      clock.addEventListener('seeking', () => {
+        this.generation++;
+        this.planned = this.partEnd = undefined;
+      }, {signal:this.controller.signal});
     }
     call(type,values) {return send('stream.' + type,{run:this.run,...values});}
     valid() {
@@ -74,6 +77,7 @@
       if (!this.active) return;
       this.active = false;
       this.controller.abort();
+      clearInterval(this.startTimer);
       this.cancelWrite?.();
       this.cancelOpen?.();
       this.direct?.destroy();
@@ -118,6 +122,9 @@
         this.video.src = this.url;
       });
       this.check();
+      // Start a prepared picture as soon as the native clock reaches it,
+      // even while another window is being uploaded or decoded.
+      this.startTimer = setInterval(() => this.showWhenReady(),24);
     }
     fail(cause) {
       if (!this.active) return;
@@ -159,8 +166,12 @@
     }
     showWhenReady() {
       const time = this.clock.currentTime;
-      if (this.ready || this.frozen || !this.active || bufferedEnd(this.video,time) <= time + .015) return;
-      this.video.currentTime = time;
+      if (this.ready || this.frozen || !this.active || !this.video || this.clock.seeking || !this.buffer) return;
+      const end = bufferedEnd(this.video,time);
+      if (end <= time + .015) return;
+      if (!this.clock.paused && end < time + .3 * this.clock.playbackRate && end < this.clock.duration - .12) return;
+      clearInterval(this.startTimer);
+      if (Math.abs(this.video.currentTime - time) > .024 || this.video.readyState < 2) this.video.currentTime = time;
       this.ready = this.surface.start().then(async () => {
         if (!this.active || this !== staging || this.frozen) return;
         await this.call('show');
@@ -172,7 +183,7 @@
         render();
       }).catch(cause => this.fail(cause));
     }
-    async appendWindow(part, requested, generation) {
+    async appendWindow(part, requested, generation, forward, began) {
       const {created:{id:session,manifest:{media},mime_type:mime},start,end} = part;
       const input = this.clock;
       if (!youtube && this.fps !== media.output_fps) {
@@ -186,12 +197,16 @@
       else if (this.mime !== mime) this.buffer.changeType(mime);
       this.mime = mime;
       const now = Math.max(input.currentTime,requested);
-      const first = Math.max(0,Math.min(media.segment_count - 1,Math.floor((now - start)/media.segment_seconds)));
+      const segment = (now - start) / media.segment_seconds;
+      const first = Math.max(0,Math.min(media.segment_count - 1,
+        forward && !input.paused ? Math.ceil(segment - .04) : Math.floor(segment)));
       const [header, initial] = await Promise.all([
         send('media.init',{session}).then(decode),send('media.segment',{session,index:first}).then(decode)
       ]);
       this.check();
       if (generation !== this.generation || this.frozen) return;
+      const elapsed = (performance.now() - began) / 1000;
+      this.lead = Math.min(6, Math.max(.12, (this.lead ?? elapsed) * .6 + elapsed * .4 + .05));
       this.buffer.timestampOffset = start;
       this.buffer.appendWindowEnd = Math.max(.001,end + .001);
       await this.write(() => this.buffer.appendBuffer(header));
@@ -200,6 +215,17 @@
         const chunk = i === first ? initial : await send('media.segment',{session,index:i}).then(decode);
         this.check();
         await this.write(() => this.buffer.appendBuffer(chunk));
+        if (forward && i === first && generation === this.generation) {
+          this.planned = generation;
+          // Prime a keyframe offscreen before the site reaches this range.
+          for (let k=0;k<this.video.buffered.length;k++) {
+            const at = this.video.buffered.start(k);
+            if (!this.ready && at > input.currentTime && at < input.currentTime + 12) {
+              this.video.currentTime = at + .001;
+              break;
+            }
+          }
+        }
         this.showWhenReady();
         if (input.currentTime > end + .1) break;
       }
@@ -215,9 +241,18 @@
         this.showWhenReady();
         const t = this.clock.currentTime;
         const buffered = bufferedEnd(this.video,t);
-        const until = buffered > t && this.partEnd > buffered && this.partEnd - buffered < 1 / this.fps + .003
-          ? this.partEnd : buffered;
+        let until = buffered;
         const generation = this.generation;
+        const ranges = this.video.buffered;
+        let incoming = false;
+        for (let i = 0; i < ranges.length; ++i) {
+          if (ranges.start(i) <= t || ranges.start(i) > t + 12) continue;
+          incoming = true;
+          if (buffered === t && !this.clock.paused && this.planned === generation) until = ranges.end(i);
+          break;
+        }
+        if (until > t && this.partEnd > until && this.partEnd - until < 1 / this.fps + .003)
+          until = this.partEnd;
         const back = Math.min(t-4,t-this.pref.backSeconds);
         if (back > 0 && this.video.buffered.length && this.video.buffered.start(0) < back-5)
           await this.write(() => this.buffer.remove(0, back));
@@ -228,12 +263,22 @@
         }
         // A late opt-in can encounter only a future keyframe. Keep showing
         // the original until it reaches the range already on the decoder.
-        const ranges = this.video.buffered;
-        let incoming = false;
-        for (let i = 0; i < ranges.length; ++i)
-          if (ranges.start(i) > t && ranges.start(i) <= t + 12) { incoming = true; break; }
         const waitingForFuture = incoming && buffered === t && !this.clock.paused;
-        const part = await this.open(until + .002, until === t && !this.clock.paused && !incoming);
+        const forward = until === t && !this.clock.paused && !incoming && !this.clock.seeking;
+        // A source window is several seconds long. Rendering the beginning
+        // of an expiring window first can leave every request behind the
+        // clock. Use the measured first-segment delay and stage a future GOP.
+        const area = this.clock.videoWidth * this.clock.videoHeight / (1920*1080);
+        const estimate = this.lead ?? (.15 + Math.sqrt(area) * (this.fps === 120 ? 4.25 : 2.25));
+        const lead = forward && area >= .08 && this.clock.duration - t > 6 ?
+          Math.min(6,estimate * this.clock.playbackRate,this.clock.duration-t-2) : 0;
+        let requested = until + lead + .002;
+        const began = performance.now();
+        let part = await this.open(requested,forward);
+        if (!part && lead && this.active && generation === this.generation) {
+          requested = until + .002;
+          part = await this.open(requested,forward);
+        }
         if (!this.active) return;
         if (!part) {
           if (waitingForFuture) {await delay(180);continue;}
@@ -245,7 +290,8 @@
         }
         missed = 0;
         try {
-          if (!this.frozen && generation === this.generation) await this.appendWindow(part,until + .002,generation);
+          if (!this.frozen && generation === this.generation)
+            await this.appendWindow(part,requested,generation,forward && (lead > 0 || part.start > t + .05),began);
         } finally {
           await this.call('release',{session:part.created.id}).catch(() => {});
         }

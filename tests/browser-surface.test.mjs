@@ -27,10 +27,10 @@ function fixture() {
     }
   });
   const clock = Object.assign(new EventTarget(), {
-    ownerDocument:doc,isConnected:true, parentElement:{},currentTime:15,playbackRate:2,
+    ownerDocument:doc,isConnected:true, parentNode:{},currentTime:15,playbackRate:2,
     readyState:4,paused:false,muted:false,volume:0.65,src:'blob:site-native',
     clientWidth:900,clientHeight:508,offsetTop:18,offsetLeft:12,clientTop:0,clientLeft:0,
-    after(el){el.parentElement=this.parentElement;el.isConnected=true;root=el;}
+    after(el){el.parentNode=this.parentNode;el.isConnected=true;root=el;}
   });
   const world = {Event,AbortController};
   vm.runInNewContext(readFileSync(new URL('../browser/surface.js',import.meta.url),'utf8'),world);

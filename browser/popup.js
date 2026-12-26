@@ -1,4 +1,5 @@
 import {preferences} from './settings.js';
+import {isYoutube,youtubeOrigin} from './sites.js';
 
 const $ = id => document.getElementById(id);
 const form = $('settings');
@@ -40,6 +41,7 @@ function populate() {
   form.elements.namedItem('fps').value = String(pref.targetFps);
   form.elements.namedItem('codec').value = pref.videoCodec;
   $('auto').checked = pref.autoEnable;
+  $('youtube').checked = !!saved.sites?.youtube;
   for (const [key, [id]] of Object.entries(numeric)) $(id).value = String(pref[key]);
   original = snapshot();
 }
@@ -88,6 +90,7 @@ function connectionNotice() {
   message('connection', saved.service.configured ? '本机已配置' : '填写服务地址和密钥后保存');
 }
 form.oninput = event => {
+  if (event.target.id === 'youtube') return;
   form.querySelectorAll('[aria-invalid]').forEach(element => element.removeAttribute('aria-invalid'));
   if (serviceFields.includes(event.target.id)) {
     if (serviceChanged()) message('connection', '保存后将使用新连接');
@@ -122,6 +125,7 @@ async function load() {
   saved = await send('config.get');
   populate();
   loaded = true;
+  if (saved.sites?.youtube) refresh();
   connectionNotice();
   message('result', '下次开启插帧时生效');
 }
@@ -171,6 +175,24 @@ $('test').onclick = () => action(async () => {
   }
 });
 
+// Request site access directly in the user's click, separately from saving
+// connection and playback fields. A declined grant leaves all drafts intact.
+function siteSwitch(key, origins) {
+  const box = $(key);
+  box.onchange = () => action(async () => {
+    const value = box.checked;
+    try {
+      if (value && !(await chrome.permissions.request({origins}))) throw Error('未授权，网站功能保持关闭');
+      saved.sites = await send('site.set',{key,value});
+      if (!value) await chrome.permissions.remove({origins});
+      message('result',value ? '已开启，请刷新视频页' : '已关闭','success');
+      await refresh();
+    } finally {
+      box.checked = !!saved.sites?.[key];
+    }
+  });
+}
+siteSwitch('youtube',[youtubeOrigin]);
 async function refresh() {
   const request = ++refreshId;
   clearTimeout(refreshTimer);
@@ -178,9 +200,10 @@ async function refresh() {
     const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
     if (request !== refreshId) return;
     current = tab;
-    if (!/^https:\/\/(?:www|m)\.bilibili\.com\/(?:video|bangumi\/play)\//.test(tab?.url || '')) {
+    const supportedSite = isYoutube(tab?.url) && !!saved?.sites?.youtube;
+    if (!supportedSite && !/^https:\/\/(?:www|m)\.bilibili\.com\/(?:video|bangumi\/play)\//.test(tab?.url || '')) {
       active = canToggle = false;
-      message('status','打开 B 站视频即可使用');
+      message('status',isYoutube(tab?.url) ? '请在下方开启 YouTube 支持' : '在支持的视频页开启插帧');
       $('metrics').hidden = true;
       return;
     }

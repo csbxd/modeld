@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>B 站 RIFE 插帧</title>
+  <title>RIFE 插帧</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
@@ -78,6 +78,16 @@
             <span>打开 B 站视频时自动插帧</span>
             <input id="auto" type="checkbox" role="switch">
           </label>
+        </section>
+        <section aria-labelledby="sites-title">
+          <div class="section-heading">
+            <h2 id="sites-title">网站支持</h2>
+          </div>
+          <label class="row auto">
+            <span>YouTube 原生画质菜单</span>
+            <input id="youtube" type="checkbox" role="switch" aria-describedby="youtube-help">
+          </label>
+          <p id="youtube-help" class="help">授权后刷新视频页，可在“设置 → 画质”选择插帧。只将当前视频的未加密画面分片发送到你的服务。</p>
         </section>
         <section id="service" aria-labelledby="service-title">
           <div class="section-heading">

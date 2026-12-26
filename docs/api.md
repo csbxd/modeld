@@ -125,3 +125,17 @@ Inputs use the same validated URL-list/header contract. Both codecs use fragment
 The response has the normal `id`, `lease_seconds` and `manifest`, plus `mime_type` for MediaSource. The browser profile uses the existing capability media routes and the standard lease/close lifecycle. The fMP4 initialization segment declares the recording duration in the movie extends header so the browser selects its recorded playback path. Every fragment contains absolute tfdt timestamps, so clients append at their actual source timeline positions. The browser transport requires nonnegative source packet decode times.
 
 The extension communicates through the local native host; no API token or server-control proxy is exposed to the website.
+
+### Browser video windows
+
+The authenticated `POST /api/v2/browser/fragments` accepts an independent, clear,
+video-only MP4 or WebM keyframe range from the selected browser player. It uses
+the same session quota, output parameters, media routes, lease and cancellation
+as `/api/v2/browser/sessions`. The binary request body is limited to 16 MiB and
+20 seconds of upload time. The `X-Modeld-Fragment` JSON header supplies
+`duration_seconds` (0.01 through 16), `target_fps` (60 or 120), `video_codec`,
+and the existing codec-specific options. No source URL or source HTTP headers
+are accepted. The demuxer reads only the in-memory body. Output timestamps
+start at zero for the selected range. The extension restores the absolute
+media time via the MSE timestamp offset. Audio stays on the original site.
+The `fragments` field on the browser capabilities route advertises support.

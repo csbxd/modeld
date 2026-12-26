@@ -215,9 +215,82 @@ struct Mux {
         return n;
     }
 };
+// Browser windows are self-contained, short and video-only. A separate
+// AVIOContext lets FFmpeg probe and seek without accepting a page URL, a
+// local pathname, a playlist or any network resources from this input.
+struct FragmentReader {
+    std::vector<uint8_t> bytes;
+    double duration;
+    int64_t pos = 0;
+    AVIOContext *io = nullptr;
+
+    explicit FragmentReader(BrowserFragment input)
+        : bytes(input.bytes.begin(), input.bytes.end()), duration(input.duration_seconds) {}
+    ~FragmentReader() {
+        clear();
+    }
+    void clear() {
+        if (io) {
+            av_freep(&io->buffer);
+            avio_context_free(&io);
+        }
+    }
+    static int read(void *opaque, uint8_t *buffer, int count) {
+        auto &self = *static_cast<FragmentReader *>(opaque);
+        if (count <= 0)
+            return AVERROR(EINVAL);
+        const int n = std::min(count, static_cast<int>(self.bytes.size() - self.pos));
+        if (!n)
+            return AVERROR_EOF;
+        std::memcpy(buffer, self.bytes.data() + self.pos, n);
+        self.pos += n;
+        return n;
+    }
+    static int64_t seek(void *opaque, int64_t offset, int whence) {
+        auto &self = *static_cast<FragmentReader *>(opaque);
+        const auto size = static_cast<int64_t>(self.bytes.size());
+        whence &= ~AVSEEK_FORCE;
+        if (whence == AVSEEK_SIZE)
+            return size;
+        const int64_t from = whence == SEEK_SET   ? 0
+                             : whence == SEEK_CUR ? self.pos
+                             : whence == SEEK_END ? size
+                                                  : -1;
+        if (from < 0 || offset < -from || offset > size - from)
+            return AVERROR(EINVAL);
+        return self.pos = from + offset;
+    }
+    int open(AVFormatContext *&input) {
+        clear();
+        pos = 0;
+        const bool mp4 = std::memcmp(bytes.data() + 4, "ftyp", 4) == 0 ||
+                         std::memcmp(bytes.data() + 4, "moov", 4) == 0;
+        if (!mp4 && std::memcmp(bytes.data(), "\x1a\x45\xdf\xa3", 4))
+            throw Error(422, "Invalid video initialization");
+        const auto *format = av_find_input_format(mp4 ? "mov" : "matroska");
+        if (!format)
+            throw Error(422, "Fragment demuxer is unavailable");
+        constexpr int block = 32768;
+        auto *scratch = static_cast<uint8_t *>(av_malloc(block));
+        if (!scratch)
+            throw std::bad_alloc();
+        io = avio_alloc_context(scratch, block, 0, this, read, nullptr, seek);
+        if (!io) {
+            av_free(scratch);
+            throw std::bad_alloc();
+        }
+        input->pb = io;
+        input->flags |= AVFMT_FLAG_CUSTOM_IO;
+        input->io_open = [](AVFormatContext *, AVIOContext **, const char *, int, AVDictionary **) {
+            return AVERROR(EACCES);
+        };
+        return avformat_open_input(&input, nullptr, format, nullptr);
+    }
+};
 } // namespace
 struct MediaStream::Impl {
     bool fragmented_mp4 = false;
+    std::unique_ptr<FragmentReader> fragment;
     AVFormatContext *input = nullptr;
     AVFormatContext *audio_input = nullptr;
     AVCodecContext *decoder = nullptr;
@@ -618,18 +691,27 @@ struct MediaStream::Impl {
         av_dict_set(&options, "user_agent", "modeld/0.1", 0);
         if (!source_headers.empty())
             av_dict_set(&options, "headers", source_headers.c_str(), 0);
-        int r = avformat_open_input(&input, sources[source_index].c_str(), nullptr, &options);
+        int r = fragment
+                    ? fragment->open(input)
+                    : avformat_open_input(&input, sources[source_index].c_str(), nullptr, &options);
         av_dict_free(&options);
         sourcecheck(r, "Open source media");
+        if (fragment && (input->nb_streams != 1 ||
+                         input->streams[0]->codecpar->codec_type != AVMEDIA_TYPE_VIDEO))
+            throw Error(422, "A fragment must contain a single video track");
         sourcecheck(avformat_find_stream_info(input, nullptr), "Probe source media");
         stream = av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
         sourcecheck(stream, "Find source video");
         auto *video = input->streams[stream];
         auto *p = video->codecpar;
-        const double duration =
-            input->duration != AV_NOPTS_VALUE ? input->duration / static_cast<double>(AV_TIME_BASE)
-            : video->duration != AV_NOPTS_VALUE ? video->duration * av_q2d(video->time_base)
-                                                : 0;
+        // A DASH initialization can describe the entire feature. Only
+        // interpolate the selected range, starting its local clock at zero.
+        const double duration = fragment ? fragment->duration
+                                : input->duration != AV_NOPTS_VALUE
+                                    ? input->duration / static_cast<double>(AV_TIME_BASE)
+                                : video->duration != AV_NOPTS_VALUE
+                                    ? video->duration * av_q2d(video->time_base)
+                                    : 0;
         const double fps = av_q2d(av_guess_frame_rate(input, video, nullptr));
         if (!supported_dimensions(p->width, p->height))
             throw Error(422,
@@ -651,7 +733,9 @@ struct MediaStream::Impl {
                    std::abs(duration - info.duration) > 0.1) {
             throw Error(422, "Backup source does not match the selected video");
         }
-        origin = input->start_time != AV_NOPTS_VALUE
+        origin = fragment && video->start_time != AV_NOPTS_VALUE
+                     ? video->start_time * av_q2d(video->time_base)
+                 : input->start_time != AV_NOPTS_VALUE
                      ? input->start_time / static_cast<double>(AV_TIME_BASE)
                  : video->start_time != AV_NOPTS_VALUE
                      ? video->start_time * av_q2d(video->time_base)
@@ -684,8 +768,11 @@ struct MediaStream::Impl {
         sourcecheck(avcodec_open2(decoder, codec, nullptr), "Open source decoder");
         prime_frames();
         source_ready = true;
-        std::cerr << "[modeld] Source decoder: " << codec->name << "; source " << source_index + 1
-                  << '/' << sources.size() << '\n';
+        std::cerr << "[modeld] Source decoder: " << codec->name;
+        if (fragment)
+            std::cerr << " (browser fragment)\n";
+        else
+            std::cerr << "; source " << source_index + 1 << '/' << sources.size() << '\n';
     }
     void prepare_encoder() {
         avcodec_free_context(&encoder);
@@ -876,7 +963,7 @@ struct MediaStream::Impl {
 };
 MediaStream::MediaStream(Input video, std::optional<Input> audio, TrackSelection tracks,
                          RenderSettings settings, RifeFactory factory,
-                         std::shared_ptr<std::atomic<bool>> cancelled)
+                         std::shared_ptr<std::atomic<bool>> cancelled, BrowserFragment fragment)
     : impl(std::make_unique<Impl>(settings.segment_seconds, settings.qp, settings.encoder,
                                   std::move(factory), std::move(cancelled),
                                   settings.source_timeout_seconds)) {
@@ -892,11 +979,21 @@ MediaStream::MediaStream(Input video, std::optional<Input> audio, TrackSelection
                        v.av1_vbr->target_bps > v.av1_vbr->max_bps)))
         throw Error(422, "Invalid AV1 VBR encoder settings");
     v.selection = tracks;
+    if (!fragment.bytes.empty()) {
+        if (!settings.fragmented_mp4 || tracks.audio || tracks.subtitles || audio ||
+            !video.urls.empty() || fragment.bytes.size() < 32 ||
+            fragment.bytes.size() > (16U << 20) || !std::isfinite(fragment.duration_seconds) ||
+            fragment.duration_seconds < 0.01 || fragment.duration_seconds > 16)
+            throw Error(422, "Invalid browser fragment");
+        v.fragment = std::make_unique<FragmentReader>(fragment);
+    }
     v.audio_source = std::move(audio);
     if (settings.source_timeout_seconds < 1 || settings.source_timeout_seconds > 120)
         throw Error(422, "Source timeout must be between 1 and 120 seconds");
     v.deadline = Clock::now() + v.source_timeout;
     v.sources = std::move(video.urls);
+    if (!v.fragment && v.sources.empty())
+        throw Error(422, "Missing video source");
     v.source_headers = video.http_headers();
     for (;;) {
         try {
@@ -908,7 +1005,7 @@ MediaStream::MediaStream(Input video, std::optional<Input> audio, TrackSelection
             std::cerr << "[modeld] Source probe failed: source " << v.source_index + 1 << '/'
                       << v.sources.size() << ": " << e.what() << '\n';
             v.check();
-            if (++v.source_index >= v.sources.size())
+            if (v.fragment || ++v.source_index >= v.sources.size())
                 throw;
             std::cerr << "[modeld] Initial source failed; trying backup " << v.source_index + 1
                       << '\n';
@@ -1109,6 +1206,8 @@ Segment MediaStream::render(int64_t sequence) {
             v.check();
             std::cerr << "[modeld] Source recovery: segment " << sequence << ", attempt "
                       << attempt + 1 << ": " << e.what() << '\n';
+            if (v.fragment)
+                throw;
             v.source_index = (v.source_index + 1) % v.sources.size();
             if (v.audio_source)
                 v.audio_index = (v.audio_index + 1) % v.audio_source->urls.size();

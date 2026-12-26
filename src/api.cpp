@@ -7,13 +7,17 @@ std::unique_ptr<httplib::Client> ApiClient::connection() const {
     return client;
 }
 Json ApiClient::request(const std::string &method, const std::string &path, const Json &body,
-                        std::stop_token stop) const {
+                        std::stop_token stop, std::string_view fragment) const {
     if (method != "GET" && method != "POST" && method != "PUT" && method != "DELETE")
         throw Error(422, "Unsupported API method");
     auto client = connection();
-    const bool opening = method == "POST" &&
-                         (path == std::string(api_prefix) + "/sessions" ||
-                          path == std::string(api_prefix) + "/browser/sessions");
+    if (!fragment.empty() &&
+        (method != "POST" || path != std::string(api_prefix) + "/browser/fragments"))
+        throw Error(422, "Unexpected binary request");
+    const bool opening =
+        method == "POST" && (path == std::string(api_prefix) + "/sessions" ||
+                             path == std::string(api_prefix) + "/browser/fragments" ||
+                             path == std::string(api_prefix) + "/browser/sessions");
     const int timeout = opening ? config_.request_timeout_seconds : method == "DELETE" ? 3 : 5;
     client->set_connection_timeout(std::min(5, timeout));
     client->set_read_timeout(timeout);
@@ -29,7 +33,12 @@ Json ApiClient::request(const std::string &method, const std::string &path, cons
     const bool lease = path.ends_with("/lease");
     if (!lease)
         log_event("api.request", {{"method", method}, {"path", log_url(config_.endpoint + path)}});
-    auto response = method == "POST"  ? client->Post(path, headers, body.dump(), "application/json")
+    if (!fragment.empty())
+        headers.emplace("X-Modeld-Fragment", body.dump());
+    auto response = !fragment.empty() ? client->Post(path, headers, fragment.data(),
+                                                     fragment.size(), "application/octet-stream")
+                    : method == "POST"
+                        ? client->Post(path, headers, body.dump(), "application/json")
                     : method == "PUT" ? client->Put(path, headers, body.dump(), "application/json")
                     : method == "DELETE" ? client->Delete(path, headers)
                                          : client->Get(path, headers);

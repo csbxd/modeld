@@ -34,8 +34,8 @@
     }
     function geometry() {
       if (closed) return;
-      if (!clock.isConnected || !clock.parentElement || !root.isConnected) return invalid?.();
-      if (root.parentElement !== clock.parentElement) clock.after(root);
+      if (!clock.isConnected || !clock.parentNode || !root.isConnected) return invalid?.();
+      if (root.parentNode !== clock.parentNode) clock.after(root);
       const s = win.getComputedStyle(clock);
       geometryValid = clock.clientWidth > 0 && clock.clientHeight > 0 && s.visibility !== 'hidden' &&
         s.display !== 'none' && doc.fullscreenElement !== clock && doc.pictureInPictureElement !== clock;
@@ -62,6 +62,12 @@
       video.dispatchEvent(new Event('modeld.before-seek'));
       video.currentTime = Math.max(0, Math.min(time, video.duration - 0.001));
     }
+    function contains(time) {
+      const ranges = video.buffered;
+      for (let i = 0; i < ranges.length; i++)
+        if (ranges.start(i) <= time + .002 && ranges.end(i) > time + .002) return true;
+      return false;
+    }
     function sync(force = false) {
       if (closed || !running) return;
       if (!clock.isConnected || clock.mediaKeys || (globalThis.chrome && !chrome.runtime?.id))
@@ -69,11 +75,13 @@
       const now = win.performance.now(), play = shouldPlay();
       const rate = clock.playbackRate, delta = clock.currentTime - video.currentTime;
       if (!play && !video.paused) video.pause();
-      if (force || (!video.seeking && now - lastSeek > 350 &&
+      if (force || ((!video.seeking || (!contains(video.currentTime) && contains(clock.currentTime))) && now - lastSeek > 350 &&
           Math.abs(delta) > (play ? 0.11 * Math.max(1, rate) : 0.024))) seek(clock.currentTime);
       // Small offsets are corrected without a seek or a discontinuity. Never
       // change the rate, volume or pause intent of the site's own element.
-      const correction = !play || Math.abs(delta) < 0.012 ? 0 : Math.max(-0.065, Math.min(0.065, delta));
+      const correction = !play || Math.abs(delta) < 0.012 ? 0 : visible
+        ? Math.max(-0.065,Math.min(0.065,delta))
+        : Math.max(-0.3,Math.min(0.3,delta*4));
       const desired = Math.max(0.0625, Math.min(16, rate + correction));
       if (Math.abs(video.playbackRate - desired) > 0.003) video.playbackRate = desired;
       if (play && video.paused && !moving && !video.ended) {

@@ -1,0 +1,471 @@
+{
+  "video": "BV137sU6pEcr",
+  "targets": [
+    60,
+    120
+  ],
+  "rate": 1,
+  "checks": [
+    {
+      "fps": 60,
+      "before": {
+        "state": "off",
+        "fps": 0,
+        "options": [
+          "120",
+          "60"
+        ],
+        "externalToolbar": false,
+        "nativeQuality": "0",
+        "media": {
+          "time": 67.481481,
+          "duration": 259,
+          "paused": false,
+          "ready": 4,
+          "width": 640,
+          "height": 360,
+          "rate": 1,
+          "volume": 0.37,
+          "muted": true,
+          "frames": 898,
+          "dropped": 0,
+          "buffered": [
+            [
+              50,
+              139.999999
+            ]
+          ]
+        },
+        "sameVideo": true,
+        "sameSource": true,
+        "originalDash": true
+      },
+      "active": {
+        "state": "on",
+        "fps": 60,
+        "options": [
+          "120",
+          "60"
+        ],
+        "externalToolbar": false,
+        "picture": {
+          "visible": true,
+          "width": 640,
+          "height": 360,
+          "muted": true,
+          "ready": 4,
+          "driftMs": -25
+        },
+        "nativeQuality": "0",
+        "media": {
+          "time": 75.910959,
+          "duration": 259,
+          "paused": false,
+          "ready": 4,
+          "width": 640,
+          "height": 360,
+          "rate": 1,
+          "volume": 0.37,
+          "muted": true,
+          "frames": 435,
+          "dropped": 99,
+          "buffered": [
+            [
+              50,
+              145.449794
+            ]
+          ]
+        },
+        "sameVideo": true,
+        "sameSource": true,
+        "originalDash": true
+      },
+      "switchMs": 7687,
+      "playing": {
+        "state": "on",
+        "fps": 60,
+        "options": [
+          "120",
+          "60"
+        ],
+        "externalToolbar": false,
+        "picture": {
+          "visible": true,
+          "width": 640,
+          "height": 360,
+          "muted": true,
+          "ready": 4,
+          "driftMs": -12
+        },
+        "nativeQuality": "0",
+        "media": {
+          "time": 81.239034,
+          "duration": 259,
+          "paused": false,
+          "ready": 4,
+          "width": 640,
+          "height": 360,
+          "rate": 1,
+          "volume": 0.37,
+          "muted": true,
+          "frames": 756,
+          "dropped": 101,
+          "buffered": [
+            [
+              65,
+              149.999999
+            ]
+          ]
+        },
+        "sameVideo": true,
+        "sameSource": true,
+        "originalDash": true
+      },
+      "advance": 5.328074999999998,
+      "frames": 321,
+      "dropped": 2,
+      "steady": {
+        "state": "on",
+        "fps": 60,
+        "options": [
+          "120",
+          "60"
+        ],
+        "externalToolbar": false,
+        "picture": {
+          "visible": true,
+          "width": 640,
+          "height": 360,
+          "muted": true,
+          "ready": 4,
+          "driftMs": -12
+        },
+        "nativeQuality": "0",
+        "media": {
+          "time": 83.469782,
+          "duration": 259,
+          "paused": false,
+          "ready": 4,
+          "width": 640,
+          "height": 360,
+          "rate": 1,
+          "volume": 0.37,
+          "muted": true,
+          "frames": 889,
+          "dropped": 105,
+          "buffered": [
+            [
+              65,
+              150.465305
+            ]
+          ]
+        },
+        "sameVideo": true,
+        "sameSource": true,
+        "originalDash": true
+      }
+    },
+    {
+      "fps": 120,
+      "before": {
+        "state": "on",
+        "fps": 60,
+        "options": [
+          "120",
+          "60"
+        ],
+        "externalToolbar": false,
+        "picture": {
+          "visible": true,
+          "width": 640,
+          "height": 360,
+          "muted": true,
+          "ready": 4,
+          "driftMs": -12
+        },
+        "nativeQuality": "0",
+        "media": {
+          "time": 83.484308,
+          "duration": 259,
+          "paused": false,
+          "ready": 4,
+          "width": 640,
+          "height": 360,
+          "rate": 1,
+          "volume": 0.37,
+          "muted": true,
+          "frames": 891,
+          "dropped": 105,
+          "buffered": [
+            [
+              65,
+              150.465305
+            ]
+          ]
+        },
+        "sameVideo": true,
+        "sameSource": true,
+        "originalDash": true
+      },
+      "active": {
+        "state": "on",
+        "fps": 120,
+        "options": [
+          "120",
+          "60"
+        ],
+        "externalToolbar": false,
+        "picture": {
+          "visible": true,
+          "width": 640,
+          "height": 360,
+          "muted": true,
+          "ready": 4,
+          "driftMs": -12
+        },
+        "nativeQuality": "0",
+        "media": {
+          "time": 87.208327,
+          "duration": 259,
+          "paused": false,
+          "ready": 4,
+          "width": 640,
+          "height": 360,
+          "rate": 1,
+          "volume": 0.37,
+          "muted": true,
+          "frames": 1114,
+          "dropped": 109,
+          "buffered": [
+            [
+              65,
+              150.465305
+            ]
+          ]
+        },
+        "sameVideo": true,
+        "sameSource": true,
+        "originalDash": true
+      },
+      "switchMs": 3446,
+      "playing": {
+        "state": "on",
+        "fps": 120,
+        "options": [
+          "120",
+          "60"
+        ],
+        "externalToolbar": false,
+        "picture": {
+          "visible": true,
+          "width": 640,
+          "height": 360,
+          "muted": true,
+          "ready": 4,
+          "driftMs": -11
+        },
+        "nativeQuality": "0",
+        "media": {
+          "time": 92.570639,
+          "duration": 259,
+          "paused": false,
+          "ready": 4,
+          "width": 640,
+          "height": 360,
+          "rate": 1,
+          "volume": 0.37,
+          "muted": true,
+          "frames": 1714,
+          "dropped": 174,
+          "buffered": [
+            [
+              65,
+              160.496325
+            ]
+          ]
+        },
+        "sameVideo": true,
+        "sameSource": true,
+        "originalDash": true
+      },
+      "advance": 5.362312000000003,
+      "frames": 600,
+      "dropped": 65,
+      "steady": {
+        "state": "on",
+        "fps": 120,
+        "options": [
+          "120",
+          "60"
+        ],
+        "externalToolbar": false,
+        "picture": {
+          "visible": true,
+          "width": 640,
+          "height": 360,
+          "muted": true,
+          "ready": 4,
+          "driftMs": -11
+        },
+        "nativeQuality": "0",
+        "media": {
+          "time": 94.787584,
+          "duration": 259,
+          "paused": false,
+          "ready": 4,
+          "width": 640,
+          "height": 360,
+          "rate": 1,
+          "volume": 0.37,
+          "muted": true,
+          "frames": 1980,
+          "dropped": 178,
+          "buffered": [
+            [
+              65,
+              164.999999
+            ]
+          ]
+        },
+        "sameVideo": true,
+        "sameSource": true,
+        "originalDash": true
+      }
+    }
+  ],
+  "errors": [],
+  "original": {
+    "state": "off",
+    "fps": 0,
+    "options": [
+      "120",
+      "60"
+    ],
+    "externalToolbar": false,
+    "nativeQuality": "0",
+    "media": {
+      "time": 67.464322,
+      "duration": 259,
+      "paused": false,
+      "ready": 4,
+      "width": 640,
+      "height": 360,
+      "rate": 1,
+      "volume": 0.37,
+      "muted": true,
+      "frames": 897,
+      "dropped": 0,
+      "buffered": [
+        [
+          50,
+          139.999999
+        ]
+      ]
+    },
+    "sameVideo": true,
+    "sameSource": true,
+    "originalDash": true
+  },
+  "switchEvents": [
+    {
+      "event": "playing",
+      "at": 111657,
+      "time": 67.247408
+    }
+  ],
+  "seek": {
+    "state": "on",
+    "fps": 120,
+    "options": [
+      "120",
+      "60"
+    ],
+    "externalToolbar": false,
+    "picture": {
+      "visible": true,
+      "width": 640,
+      "height": 360,
+      "muted": true,
+      "ready": 4,
+      "driftMs": 0
+    },
+    "nativeQuality": "0",
+    "media": {
+      "time": 120,
+      "duration": 259,
+      "paused": true,
+      "ready": 4,
+      "width": 640,
+      "height": 360,
+      "rate": 1,
+      "volume": 0.37,
+      "muted": true,
+      "frames": 2013,
+      "dropped": 178,
+      "buffered": [
+        [
+          65,
+          165.511835
+        ]
+      ]
+    },
+    "sameVideo": true,
+    "sameSource": true,
+    "originalDash": true
+  },
+  "restored": {
+    "state": "off",
+    "fps": 0,
+    "options": [
+      "120",
+      "60"
+    ],
+    "externalToolbar": false,
+    "nativeQuality": "0",
+    "media": {
+      "time": 120,
+      "duration": 259,
+      "paused": true,
+      "ready": 4,
+      "width": 640,
+      "height": 360,
+      "rate": 1,
+      "volume": 0.37,
+      "muted": true,
+      "frames": 1715,
+      "dropped": 4,
+      "buffered": [
+        [
+          65,
+          165.511835
+        ]
+      ]
+    },
+    "sameVideo": true,
+    "sameSource": true,
+    "originalDash": true
+  },
+  "passed": true,
+  "events": [
+    {
+      "event": "playing",
+      "at": 111657,
+      "time": 67.247408
+    },
+    {
+      "event": "pause",
+      "at": 139428,
+      "time": 94.811082
+    },
+    {
+      "event": "seeking",
+      "at": 139638,
+      "time": 120
+    },
+    {
+      "event": "seeked",
+      "at": 139663,
+      "time": 120
+    }
+  ]
+}

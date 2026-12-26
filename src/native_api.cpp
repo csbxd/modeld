@@ -91,11 +91,10 @@ int modeld_cancel_token_is_set(void *token) {
 void modeld_cancel_token_free(void *token) {
     delete static_cast<CancelToken *>(token);
 }
-void *modeld_stream_open(void *context, const char *request_json, const char *settings_json,
-                         void *cancel_token) {
+static void *open_media(void *context, const modeld::Json &request, const char *settings_json,
+                        void *cancel_token, modeld::BrowserFragment fragment) {
     try {
         auto *backend = static_cast<Context *>(context);
-        const auto request = modeld::Json::parse(request_json);
         const auto config = modeld::Json::parse(settings_json);
         modeld::require_keys(request, {"model", "video", "audio", "tracks", "target_fps"});
         modeld::require_keys(config, {"segment_seconds", "encoder", "qp", "source_timeout_seconds",
@@ -116,7 +115,8 @@ void *modeld_stream_open(void *context, const char *request_json, const char *se
             modeld::require_keys(*vbr, {"target_bps", "max_bps"});
             settings.av1_vbr = modeld::Av1Vbr{vbr->at("target_bps"), vbr->at("max_bps")};
         }
-        auto video = modeld::Input::parse(request.at("video"));
+        auto video =
+            fragment.bytes.empty() ? modeld::Input::parse(request.at("video")) : modeld::Input{};
         std::optional<modeld::Input> audio;
         if (request.contains("audio") && !request.at("audio").is_null())
             audio = modeld::Input::parse(request.at("audio"));
@@ -127,11 +127,36 @@ void *modeld_stream_open(void *context, const char *request_json, const char *se
         stream->media = std::make_unique<modeld::MediaStream>(
             std::move(video), std::move(audio), tracks, settings,
             [backend](int width, int height) { return backend->get(width, height); },
-            stream->canceled);
+            stream->canceled, fragment);
         stream->description = stream->media->description().dump(
             -1, ' ', false, modeld::Json::error_handler_t::replace);
         stream->content_type = stream->media->content_type();
         return stream.release();
+    } catch (...) {
+        record_error();
+        return nullptr;
+    }
+}
+void *modeld_stream_open(void *context, const char *request_json, const char *settings_json,
+                         void *cancel_token) {
+    try {
+        return open_media(context, modeld::Json::parse(request_json), settings_json, cancel_token,
+                          {});
+    } catch (...) {
+        record_error();
+        return nullptr;
+    }
+}
+void *modeld_fragment_open(void *context, const uint8_t *data, size_t length,
+                           double duration_seconds, int target_fps, const char *settings_json,
+                           void *cancel_token) {
+    try {
+        if (!data || length < 32 || length > (16U << 20))
+            throw modeld::Error(422, "Invalid video fragment size");
+        const modeld::Json request = {{"target_fps", target_fps},
+                                      {"tracks", {{"audio", false}, {"subtitles", false}}}};
+        return open_media(context, request, settings_json, cancel_token,
+                          {{data, length}, duration_seconds});
     } catch (...) {
         record_error();
         return nullptr;

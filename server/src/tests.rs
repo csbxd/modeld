@@ -1,7 +1,7 @@
 use crate::{
     api::{self, App},
     config::{Av1Vbr, BrowserEncoding, Config},
-    engine::{Engine, Segment, Stream},
+    engine::{Engine, Segment, Source, Stream},
     error::{ApiError, Result},
     native::Cancellation,
     scheduler,
@@ -11,7 +11,7 @@ use axum::{
     http::{Request, StatusCode},
     Router,
 };
-use modeld_protocol::{CreateSession, Media, MODEL};
+use modeld_protocol::{Media, MODEL};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -55,7 +55,7 @@ struct FakeStream {
 impl Engine for Fake {
     fn open(
         self: Arc<Self>,
-        request: &CreateSession,
+        request: &Source,
         config: &Config,
         cancellation: Arc<Cancellation>,
     ) -> Result<Arc<dyn Stream>> {
@@ -75,7 +75,7 @@ impl Engine for Fake {
                 height: 180,
                 duration_seconds: 12.,
                 source_fps: 30.,
-                output_fps: request.target_fps.unwrap_or(modeld_protocol::FPS),
+                output_fps: request.output_fps(),
                 output_rate: None,
                 segment_seconds: 2,
                 segment_count: 6,
@@ -573,4 +573,73 @@ async fn browser_profile_has_its_own_authenticated_contract() {
         app.config.output.browser.is_none(),
         "a browser request cannot change the mpv default"
     );
+}
+
+#[tokio::test]
+async fn fragment_route_is_authenticated_bounded_and_uses_the_browser_scheduler() {
+    let fake = Arc::new(Fake::default());
+    let app = App::new(config(), TOKEN.into(), fake.clone());
+    let router = api::router(app.clone());
+    let upload = |opts: Value, data: Vec<u8>, auth: bool| {
+        let mut request = Request::builder()
+            .method("POST")
+            .uri("/api/v2/browser/fragments")
+            .header("X-Modeld-Fragment", opts.to_string());
+        if auth {
+            request = request.header("Authorization", format!("Bearer {TOKEN}"));
+        }
+        router
+            .clone()
+            .oneshot(request.body(Body::from(data)).unwrap())
+    };
+    let mut example = vec![0; 128];
+    example[4..8].copy_from_slice(b"ftyp");
+    let opts = json!({"target_fps":120,"duration_seconds":5.4,"video_codec":"av1",
+                      "target_bitrate_mbps":12,"max_bitrate_mbps":18});
+    assert_eq!(
+        upload(opts.clone(), example.clone(), false)
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    for (key, value) in [
+        ("target_fps", json!(90)),
+        ("duration_seconds", json!(0)),
+        ("duration_seconds", json!(16.2)),
+        ("max_bitrate_mbps", json!(7)),
+        ("qp", json!(20)),
+        ("video", json!({"urls":["https://example.invalid/"]})),
+    ] {
+        let mut bad = opts.clone();
+        bad[key] = value;
+        assert_eq!(
+            upload(bad, example.clone(), true).await.unwrap().status(),
+            422
+        );
+    }
+    assert_eq!(
+        upload(opts.clone(), vec![0; 128], true)
+            .await
+            .unwrap()
+            .status(),
+        422
+    );
+    assert_eq!(
+        upload(opts.clone(), vec![0; (16 << 20) + 1], true)
+            .await
+            .unwrap()
+            .status(),
+        413
+    );
+    assert_eq!(app.sessions.slots.available_permits(), 1);
+    let response = upload(opts.clone(), example.clone(), true).await.unwrap();
+    assert_eq!(response.status(), 201);
+    let body: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+    assert_eq!(body["manifest"]["media"]["output_fps"], 120);
+    assert_eq!(body["av1_vbr"]["target_bps"], 12_000_000);
+    assert_eq!(upload(opts, example, true).await.unwrap().status(), 429);
+    app.sessions.remove(body["id"].as_str().unwrap());
+    assert_eq!(app.sessions.slots.available_permits(), 1);
 }

@@ -1,0 +1,257 @@
+{
+  "version": "2.3.0",
+  "date": "2026-12-26",
+  "inference": "RIFE 4.26 Heavy, FP32, TF32 off, original decoded resolution, two CUDA streams",
+  "hardware": "s8030, RTX 4080 SUPER 32 GiB and Gentoo on Apple M1 Max, Chrome 159 arm64",
+  "scope": "Five-minute results end at delivery to the Mac. Browser checks use separate isolated Chrome profiles. Decoded frame counts in a virtual display do not measure the physical panel refresh. YouTube was sampled over short intervals and can fall back to the native picture on slow networks.",
+  "continuous": {
+    "version": "2.3.0",
+    "source": "testsrc2 1920x1080p60, 20 seconds repeated 15 times, native audio (video-only service output)",
+    "codec": "video/mp4; codecs=\"av01.0.12M.08\"",
+    "seconds": 300,
+    "open_and_init_seconds": 0.10799672300000002,
+    "segments": 150,
+    "output_frames": 36000,
+    "interpolated": 17999,
+    "bytes": 472613807,
+    "sha256": "cf75d15d19488b75ab8976fc1d10be374728fed12077afc6c3b2626b2f14947a",
+    "render_fps": 140.62732919342432,
+    "received_fps": 137.42855722807641,
+    "render_seconds_p50": 1.707499,
+    "render_seconds_p95": 1.712187,
+    "render_seconds_max": 1.719074,
+    "segments_over_two_seconds": 0,
+    "max_arrival_gap_s": 4.715627929000007,
+    "arrival_gaps_over_two_seconds": 9
+  },
+  "vram": {
+    "accounting": "NVML process memory sampled at 10 ms intervals, including CUDA, video sessions and encoder memory. GPU rates on 20 s 1080p60 to 120 clips include rendering but not client transfer. Each whole sweep used the same local HTTP fixture, prebuilt plans, a cold process and two codecs. The mixed sweep retained four profiles and cycled eight dimensions. The reference has no idle trim.",
+    "version": "Controlled prototype comparison on 2.2.1, with the dual-stream implementation integrated in 2.3.0.",
+    "original": {
+      "peak_mib": 7571.637,
+      "idle_after_warmup_mib": 2266.0,
+      "after_playback_mib": 7364.0,
+      "after_playback_wait_seconds": 0.4,
+      "av1": {
+        "frames": 2400,
+        "fps": 141.378,
+        "peak": 2347.637,
+        "elapsed": 17.11191,
+        "sha256": "f6138b6afa38dd82bcd369b7c9adc469c853856fe2fb1082b7dcd171eed58b05"
+      },
+      "h264": {
+        "frames": 2400,
+        "fps": 140.569,
+        "peak": 2388.637,
+        "elapsed": 17.44514,
+        "sha256": "b224f7b11405d09b6122f27dd53bfa83e325b52c8f7c75abdaad8a41fcc19f4d"
+      }
+    },
+    "dual_selected": {
+      "peak_mib": 2595.637,
+      "idle_after_warmup_mib": 318.0,
+      "after_playback_mib": 568.0,
+      "after_playback_wait_seconds": 12.0,
+      "av1": {
+        "frames": 2400,
+        "fps": 140.943,
+        "peak": 2347.637,
+        "elapsed": 17.16894,
+        "sha256": "f6138b6afa38dd82bcd369b7c9adc469c853856fe2fb1082b7dcd171eed58b05"
+      },
+      "h264": {
+        "frames": 2400,
+        "fps": 140.571,
+        "peak": 2388.637,
+        "elapsed": 17.45705,
+        "sha256": "b224f7b11405d09b6122f27dd53bfa83e325b52c8f7c75abdaad8a41fcc19f4d"
+      }
+    },
+    "single_experiment": {
+      "peak_mib": 1557.637,
+      "idle_after_warmup_mib": 304.0,
+      "after_playback_mib": 504.0,
+      "after_playback_wait_seconds": 12.0,
+      "av1": {
+        "frames": 2400,
+        "fps": 133.033,
+        "peak": 1357.637,
+        "elapsed": 18.1797,
+        "sha256": "f6138b6afa38dd82bcd369b7c9adc469c853856fe2fb1082b7dcd171eed58b05"
+      },
+      "h264": {
+        "frames": 2400,
+        "fps": 132.311,
+        "peak": 1398.637,
+        "elapsed": 18.52586,
+        "sha256": "b224f7b11405d09b6122f27dd53bfa83e325b52c8f7c75abdaad8a41fcc19f4d"
+      }
+    },
+    "equal_fragment_hashes": 35,
+    "equal_full_stream_hashes": 9,
+    "equal_fp32": 224,
+    "equal_nv12": 280,
+    "mixed_peak_reduction_pct": 65.72,
+    "integrated_idle_mib_after_5min": 318,
+    "integrated_remap_cycles": 30
+  },
+  "bilibili": {
+    "id": "BV137sU6pEcr",
+    "dimensions": [
+      640,
+      360
+    ],
+    "checks": [
+      {
+        "target": 60,
+        "switch_ms": 3583,
+        "steady_decoder_fps": 59.813,
+        "drift_ms": -12,
+        "same_source": true,
+        "same_element": true,
+        "same_dash": true
+      },
+      {
+        "target": 120,
+        "switch_ms": 3816,
+        "steady_decoder_fps": 119.773,
+        "drift_ms": -11,
+        "same_source": true,
+        "same_element": true,
+        "same_dash": true
+      }
+    ],
+    "interruptions": [],
+    "seek_drift_ms": 0,
+    "restored_same_source": true,
+    "double_speed": {
+      "rate": 2,
+      "target": 60,
+      "playback_controls_passed": true,
+      "decoded": 641,
+      "dropped": 165,
+      "notes": "360p at 2x on Xvfb. A control and synchronization test only. The virtual display cannot validate the 120 Hz panel.",
+      "steady_drift_ms": 14,
+      "seek_drift_ms": 0,
+      "same_source": true
+    }
+  },
+  "youtube": [
+    {
+      "width": 320,
+      "paused_when_selected": true,
+      "fps60_decoded_delta": 126,
+      "active120_s": 2.0063,
+      "fps120_decoded_delta": 246,
+      "drift_ms": 12,
+      "seek_drift_ms": 23,
+      "native_clock_retained": true,
+      "unchanged_events_between_selections": true,
+      "restored": true,
+      "display_box_css_px": [
+        1036,
+        777
+      ]
+    },
+    {
+      "width": 1280,
+      "paused_when_selected": true,
+      "fps60_decoded_delta": 127,
+      "active120_s": 2.2041,
+      "fps120_decoded_delta": 269,
+      "drift_ms": -6,
+      "seek_drift_ms": 21,
+      "native_clock_retained": true,
+      "unchanged_events_between_selections": true,
+      "restored": true,
+      "display_box_css_px": [
+        1086,
+        611
+      ]
+    }
+  ],
+  "generic_direct": [
+    {
+      "input": "faststart",
+      "frame_size": [
+        538,
+        300
+      ],
+      "output_size": [
+        538,
+        300
+      ],
+      "first_visible_s": 3.682468,
+      "seek_drift_ms": 0,
+      "ignored_preview": true,
+      "max_abs_drift_ms": 14,
+      "returned_to_original_on_encrypted": true
+    },
+    {
+      "input": "ntsc60",
+      "frame_size": [
+        320,
+        180
+      ],
+      "output_size": [
+        320,
+        180
+      ],
+      "first_visible_s": 4.014,
+      "seek_drift_ms": 0,
+      "ignored_preview": true,
+      "max_abs_drift_ms": 16,
+      "returned_to_original_on_encrypted": true
+    },
+    {
+      "input": "film24",
+      "frame_size": [
+        180,
+        320
+      ],
+      "output_size": [
+        180,
+        320
+      ],
+      "first_visible_s": 7.6249,
+      "seek_drift_ms": 0,
+      "ignored_preview": true,
+      "max_abs_drift_ms": 16,
+      "returned_to_original_on_encrypted": true
+    }
+  ],
+  "synthetic_mse": {
+    "source": "Generated video-only 1280x720 30000/1001 AVC in MSE. Timing instrumentation on extension messages, forward scheduling active.",
+    "first_visible_s": 4.233,
+    "sample_seconds": 29.717,
+    "decoded_fps": 119.931,
+    "visible_samples": 121,
+    "samples": 121,
+    "max_clock_delta_ms": 4.1
+  },
+  "youtube_720p_playback": {
+    "width": 1280,
+    "start_delay_s": 4.33,
+    "sample_seconds": 43.43,
+    "active_samples": 155,
+    "showing_interpolation": 155,
+    "temporary_native_samples": 0,
+    "median_drift_ms": 6.9,
+    "p95_drift_ms": 8.24,
+    "maximum_drift_ms": 23.15,
+    "master_events": [],
+    "same_src": true,
+    "decode_total": 4710,
+    "decode_dropped": 97,
+    "target_fps": 120,
+    "scope": "Anonymous 720p Chrome test, virtual display. Independent control without the YouTube integration also encountered a site playback error after 52 s. The test cannot establish longer uninterrupted playback. Frame drops are reported separately from original player events.",
+    "native_control_last_time_s": 52.416578
+  },
+  "tests": {
+    "browser_and_host": 155,
+    "rust_service": 8,
+    "rust_protocol": 5,
+    "cpp_protocol": 1,
+    "permission_scenarios": 32
+  }
+}

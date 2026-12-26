@@ -33,18 +33,23 @@ async function until(check, label, seconds = 60) {
 }
 function snapshot() {
   const v = document.querySelector('video'), menu = document.querySelector('[data-modeld-state]');
-  const quality = v?.getVideoPlaybackQuality();
+  const output = document.querySelector('[data-modeld-output]');
+  const picture = output?.shadowRoot?.querySelector('video');
+  const quality = (picture || v)?.getVideoPlaybackQuality();
   return {
     state: menu?.dataset.modeldState, error: menu?.dataset.modeldError,
     fps: Number(menu?.querySelector('[data-modeld-fps][aria-checked="true"]')?.dataset.modeldFps || 0),
     options: [...document.querySelectorAll('[data-modeld-fps]')].map(el => el.dataset.modeldFps),
     externalToolbar: !!document.querySelector('#modeld-browser'),
+    picture: picture && {visible:output.style.opacity === '1', width:picture.videoWidth, height:picture.videoHeight,
+      muted:picture.muted, ready:picture.readyState, driftMs:Math.round((picture.currentTime - v.currentTime)*1000)},
     nativeQuality: menu?.querySelector('[data-value].bpx-state-active')?.dataset.value,
     media: v ? {time: v.currentTime, duration: v.duration, paused: v.paused, ready: v.readyState,
       width: v.videoWidth, height: v.videoHeight, rate: v.playbackRate, volume: v.volume, muted: v.muted,
       frames: quality.totalVideoFrames, dropped: quality.droppedVideoFrames, error: v.error?.message,
       buffered: Array.from({length: v.buffered.length}, (_, i) => [v.buffered.start(i), v.buffered.end(i)])} : null,
     sameVideo: v === window.__modeldProbe?.video,
+    sameSource: v?.currentSrc === window.__modeldProbe?.src,
     originalDash: window.player?.__core?.()?.player === window.__modeldProbe?.dash
   };
 }
@@ -77,7 +82,7 @@ try {
     && document.querySelector('video')?.readyState >= 2), 'site and extension ready');
   await evaluate(() => {
     const v = document.querySelector('video');
-    window.__modeldProbe = {video: v, dash: window.player.__core().player, controller: new AbortController(), changes: []};
+    window.__modeldProbe = {video:v, src:v.currentSrc, dash:window.player.__core().player, controller:new AbortController(), changes:[]};
     for (const type of ['waiting', 'playing', 'pause', 'seeking', 'seeked', 'emptied', 'loadedmetadata']) {
       v.addEventListener(type, () => window.__modeldProbe.changes.push({
         event: type, at: Math.round(performance.now()), time: v.currentTime
@@ -101,10 +106,14 @@ try {
     check.active = await until(async () => {
       const state = await evaluate(snapshot);
       if (state.error) throw Error(state.error);
-      return state.state === 'on' && state.fps === fps && state.media.ready >= 3 && state;
+      return state.state === 'on' && state.fps === fps && state.media.ready >= 3 &&
+        state.picture?.visible && state.picture.ready >= 3 && state;
     }, fps + ' FPS playback');
     check.switchMs = Math.round(performance.now() - started);
-    assert(check.active.sameVideo && !check.active.originalDash);
+    assert(check.active.sameVideo && check.active.sameSource && check.active.originalDash);
+    assert(check.active.picture.muted && Math.abs(check.active.picture.driftMs) < 100 * rate);
+    assert.equal(check.active.picture.width, check.active.media.width);
+    assert.equal(check.active.picture.height, check.active.media.height);
     assert.equal(check.active.media.rate, rate);
     assert.equal(check.active.media.muted, true);
     assert.equal(check.active.media.volume, 0.37);
@@ -119,15 +128,25 @@ try {
     check.frames = check.playing.media.frames - check.active.media.frames;
     check.dropped = check.playing.media.dropped - check.active.media.dropped;
     assert(check.advance > 4 * rate, 'playback clock fell behind');
-    assert(check.frames >= check.advance * fps * 0.9, 'insufficient frame count');
+    // While staging a new cadence the original buffered GOP can run until
+    // the next common keyframe. Count only the sustained rate after that.
+    await sleep(2200);
+    check.steady = await evaluate(snapshot);
+    const stableTime = check.steady.media.time - check.playing.media.time;
+    assert(stableTime > 1.8 * rate && check.steady.picture?.visible, 'interpolated picture must stay visible');
+    assert(check.steady.media.frames - check.playing.media.frames >= stableTime * fps * 0.9, 'insufficient frame count');
   }
+  report.switchEvents = await evaluate(() => window.__modeldProbe.changes.slice());
+  assert(!report.switchEvents.some(e => ['waiting','pause','emptied','seeking','loadedmetadata'].includes(e.event)),
+    'native playback was interrupted during a rate change');
   await evaluate(() => window.player.pause());
   await sleep(200);
   const position = await evaluate(() => Math.min(120, document.querySelector('video').duration * 0.55));
   await cdp.evaluate(session, 'window.player.seek(' + position + ')');
   report.seek = await until(async () => {
     const state = await evaluate(snapshot);
-    return Math.abs(state.media.time - position) < 0.2 && state.media.ready >= 3 && state;
+    return Math.abs(state.media.time - position) < 0.2 && state.media.ready >= 3 &&
+      state.picture?.visible && Math.abs(state.picture.driftMs) < 65 && state;
   }, 'native seek');
   assert.equal(report.seek.media.paused, true);
   const nativeSelector = nativeQuality === undefined ? '[data-value].bpx-state-active'
@@ -135,7 +154,7 @@ try {
   await clickMenu('.bpx-player-ctrl-quality-menu ' + nativeSelector);
   report.restored = await until(async () => {
     const state = await evaluate(snapshot);
-    return state.state === 'off' && state.originalDash && state.media.ready >= 3 &&
+    return state.state === 'off' && !state.picture && state.originalDash && state.media.ready >= 3 &&
       (nativeQuality === undefined || state.nativeQuality === nativeQuality) && state;
   }, 'original source restored');
   assert(report.restored.sameVideo);

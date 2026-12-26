@@ -1,4 +1,5 @@
 import{preferences}from'./settings.js';
+import {allowedSite,disablePages,enabledSites,isBili,isUniversal,readPart,syncSites,universalOrigins,youtubeOrigin} from './sites.js';
 const host='org.csbxd.modeld.browser';
 let port = null, next = 0, idleTimer = null;
 const pending = new Map(), tabs = new Map();
@@ -82,7 +83,7 @@ async function page(sender,operation,parameters){
   await chrome.scripting.executeScript({target,world:'MAIN',files:['page.js']});
   const result=await chrome.scripting.executeScript({target,world:'MAIN',
     func:async(operation,parameters)=>{
-      try{return {ok:true,value:await window[Symbol.for('org.csbxd.modeld.page.v2_2')][operation](parameters)};}
+      try{return {ok:true,value:await window[Symbol.for('org.csbxd.modeld.page.v2_2_2')][operation](parameters)};}
       catch(error){return {ok:false,error:error.message};}
     },args:[operation,parameters??null]});
   const value=result[0]?.result;
@@ -98,7 +99,7 @@ async function dispose(state) {
   if (state?.created) await native('close', {session:state.created.id}).catch(() => {});
 }
 function badge(tabId, state) {
-  const fps = state?.created?.manifest.media.output_fps;
+  const fps = state?.stream ? state.fps : state?.created?.manifest.media.output_fps;
   chrome.action.setBadgeText({tabId, text:fps ? String(fps) : ''}).catch(() => {});
   if (fps) chrome.action.setBadgeBackgroundColor({tabId, color:'#1b8f71'});
 }
@@ -141,7 +142,7 @@ async function open(tabId, sender, message) {
     check();
     const local = await chrome.storage.local.get('preferences');
     const pref = preferences(local.preferences);
-    const source = await page(sender, 'probe');
+    const source = await page(sender, 'probe', {nativeClock:!!message.nativeClock});
     const output = pref.videoCodec === 'av1'
       ? {video_codec:'av1',target_bitrate_mbps:pref.av1TargetBitrateMbps,max_bitrate_mbps:pref.av1MaxBitrateMbps}
       : {video_codec:'h264',qp:pref.qp};
@@ -150,7 +151,7 @@ async function open(tabId, sender, message) {
     for (;;) {
       check();
       try {
-        created = await native('open', {video:source.video,audio:source.audio,
+        created = await native('open', {video:source.video,audio:message.nativeClock ? null : source.audio,
           user_agent:source.user_agent,target_fps:targetFps,...output});
         break;
       } catch (error) {
@@ -178,17 +179,128 @@ async function open(tabId, sender, message) {
     await renew();
     check();
     if (!previous) badge(tabId, state);
-    return {created, preferences:pref, source:{identity:source.identity}};
+    return {created, preferences:pref, source:{identity:source.identity,nativeClock:!!message.nativeClock}};
   } catch (error) {
     rollback(tabId, state);
     throw error;
+  }
+}
+async function streamRequest(message, sender) {
+  const tabId = sender.tab.id, documentId = sender.documentId;
+  const {run} = message;
+  if (typeof run !== 'string' || !run || run.length > 64) throw Error('无效的播放请求');
+  if (message.type === 'stream.begin') {
+    if (![60,120].includes(message.fps)) throw Error('请选择 60 或 120 FPS');
+    const last = tabs.get(tabId);
+    const previous = last?.stream && !last.previous && last.documentId === documentId &&
+      last.run === message.replace ? last : null;
+    if (message.replace && !previous) throw Error('原插帧会话已变更');
+    const old = previous ? null : stop(tabId);
+    const state = {stream:true,run,documentId,previous,site:isUniversal(sender.url)?'universal':'youtube',
+      fps:message.fps,cache:new Map(),clock:0,cacheBytes:0};
+    tabs.set(tabId,state);
+    try {
+      await old;
+      const support = await native('fragment_support').catch(() => null);
+      if (!support?.max_bytes) throw Error('请将本机 modeld-browser 更新至 2.3 或以上版本');
+      const values = await chrome.storage.local.get('preferences');
+      state.preferences = preferences(values.preferences);
+      if (tabs.get(tabId) !== state) throw Error('已取消插帧');
+      return state.preferences;
+    } catch (error) {
+      rollback(tabId,state);
+      throw error;
+    }
+  }
+  const head = tabs.get(tabId);
+  const state = head?.run === run ? head : head?.previous;
+  if (!state?.stream || state.run !== run || state.documentId !== documentId)
+    throw Error('插帧会话已关闭');
+  if (message.type === 'stream.stop') {
+    if (head === state) rollback(tabId,state);
+    else {head.previous = null;await dispose(state);}
+    return null;
+  }
+  if (message.type === 'stream.show') {
+    if (head !== state) throw Error('切换已取消');
+    const prior = state.previous;
+    state.previous = null;
+    badge(tabId,state);
+    void dispose(prior);
+    return null;
+  }
+  if (message.type === 'stream.release') {
+    if (!state.created || message.session !== state.created.id) return null;
+    const active = state.created;
+    state.created = null;
+    state.cache.clear();state.cacheBytes = 0;
+    await native('close',{session:active.id}).catch(() => {});
+    return null;
+  }
+  if (message.type !== 'stream.open' || state.created || state.opening) throw Error('分片请求已变更');
+  state.opening = true;
+  try {
+    const part = state.site === 'universal' && message.input ? message.input
+      : await readPart(sender,message.src,message.time,message.future);
+    const live = () => tabs.get(tabId) === state || tabs.get(tabId)?.previous === state;
+    if (!live()) throw Error('已取消插帧');
+    if (!part) return null;
+    const {start,end,data} = part;
+    if (![start,end].every(Number.isFinite) || start < -0.2 || end > 604801 ||
+        end - start < .01 || end - start > 16 || typeof data !== 'string' ||
+        data.length < 44 || data.length > 22369624) throw Error('视频分段无效');
+    const p = state.preferences;
+    const encoding = p.videoCodec === 'av1'
+      ? {video_codec:'av1',target_bitrate_mbps:p.av1TargetBitrateMbps,max_bitrate_mbps:p.av1MaxBitrateMbps}
+      : {video_codec:'h264',qp:p.qp};
+    // A 59.94/60 fps source cannot be doubled at the normal 60 fps preset.
+    // Only auto-discovered videos promote that preset. An explicit choice in
+    // a site's quality menu always means the exact requested output rate.
+    if (state.site === 'universal' && !state.started && Number.isInteger(part.samples) &&
+        Math.abs(part.samples / (end - start) - 60) < .12) state.fps = 120;
+    let created;
+    for (let attempt = 0; ; attempt++) {
+      if (!live()) throw Error('已取消插帧');
+      try {
+        created = await native('fragment',{target_fps:state.fps,duration_seconds:end-start,...encoding,data});
+        break;
+      } catch (cause) {
+        if (!cause.retryable || cause.code !== 'session_limit' || attempt >= 4) throw cause;
+        await new Promise(resolve => setTimeout(resolve,80 * 2**attempt));
+      }
+    }
+    const media = created.manifest?.media;
+    if (!live() || media?.output_fps !== state.fps ||
+        !(Math.abs(media.duration_seconds - (end-start)) < .002) ||
+        created.mime_type?.includes('mp4a.') || (p.videoCodec === 'av1' &&
+          (created.av1_vbr?.target_bps !== p.av1TargetBitrateMbps * 1e6 ||
+           created.av1_vbr?.max_bps !== p.av1MaxBitrateMbps * 1e6))) {
+      await native('close',{session:created.id}).catch(() => {});
+      throw Error('分片已取消或输出参数不符');
+    }
+    state.created = created;
+    state.started = true;
+    return {start,end,created};
+  } finally {
+    state.opening = false;
   }
 }
 async function route(message,sender){
   const tabId=sender.tab?.id;
   if(message.type==='config.get'){
     const local=await chrome.storage.local.get('preferences');
-    return {service:await native('config_get'),preferences:preferences(local.preferences)};
+    return {service:await native('config_get'),preferences:preferences(local.preferences),
+      ...(extensionPage(sender) ? {sites:await enabledSites()} : {})};
+  }
+  if (message.type === 'site.set') {
+    if (!extensionPage(sender)) throw Error('仅扩展页可修改网站权限');
+    const sites = await syncSites(message);
+    if (!message.value) {
+      for (const [id,state] of tabs)
+        if (state.stream && state.site === message.key) void stop(id);
+      await disablePages(message.key);
+    }
+    return sites;
   }
   if (message.type === 'config.save') {
     if (!extensionPage(sender)) throw Error('仅扩展页可以修改设置');
@@ -213,12 +325,18 @@ async function route(message,sender){
     const tab=await chrome.tabs.get(message.tabId);
     return chrome.tabs.sendMessage(tab.id,{type:'modeld.toggle'});
   }
-  if(!Number.isInteger(tabId)||!/^https:\/\/(?:www|m)\.bilibili\.com\//.test(sender.url||''))throw Error('仅 B 站视频页可以请求插帧');
+  if (!Number.isInteger(tabId)) throw Error('请在视频页使用');
+  const bili = isBili(sender.url);
+  if (!bili) {
+    if (!await allowedSite(sender)) throw Error('请先在扩展小窗启用本站插帧');
+    if (message.type.startsWith('stream.')) return streamRequest(message,sender);
+    if (!['media.init','media.segment','preferences.get'].includes(message.type)) throw Error('无效的媒体操作');
+  }
   if(message.type==='preferences.get'){
     const local=await chrome.storage.local.get('preferences');
     return preferences(local.preferences);
   }
-  if(message.type==='page.probe')return page(sender,'probe');
+  if(message.type==='page.probe')return {identity:(await page(sender,'probe',{nativeClock:true})).identity};
   if(message.type==='page.takeover')return page(sender,'takeover',message.value);
   if(message.type==='page.restore')return page(sender,'restore');
   if(message.type==='session.stop'){
@@ -271,13 +389,41 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   return true;
 });
 chrome.tabs.onRemoved.addListener(tabId=>stop(tabId));
+chrome.tabs.onUpdated?.addListener((tabId,change) => {
+  const state = tabs.get(tabId);
+  if (change.status === 'loading' && state?.stream && change.url &&
+      !(state.site === 'universal' ? isUniversal(change.url) : /^https:\/\/www\.youtube\.com\/watch\?/.test(change.url))) stop(tabId);
+});
+// Chrome dismisses the action popup to show a permission dialog. The
+// extension worker must finish the user's opt-in after that popup is gone.
+chrome.permissions?.onAdded.addListener(({origins = []}) => {
+  if (origins.includes(youtubeOrigin)) syncSites({key:'youtube',value:true}).catch(() => {});
+  if (universalOrigins.some(s => origins.includes(s))) syncSites({key:'universal',value:true}).catch(() => {});
+});
+function refreshPermissions() {
+  syncSites().then(enabled => {
+    for (const [id,state] of tabs) if (state.stream && !enabled[state.site]) stop(id);
+    chrome.tabs.query({}).then(all => {
+      for (const t of all) chrome.tabs.sendMessage(t.id,{type:'modeld.permissions',enabled}).catch(() => {});
+    });
+  }).catch(() => {});
+}
+chrome.permissions?.onRemoved.addListener(({origins = []}) => {
+  // Dropping wildcard access can briefly clear a narrower YouTube grant.
+  // Allow the popup's same-click request to settle before tearing down its
+  // already-open player. Site requests still check actual permissions.
+  if (origins.some(origin => universalOrigins.includes(origin))) setTimeout(refreshPermissions,350);
+  else refreshPermissions();
+});
+chrome.runtime.onStartup?.addListener(() => syncSites().catch(() => {}));
 chrome.runtime.onInstalled.addListener(async details=>{
   const values=await chrome.storage.local.get('preferences');
   if(!values.preferences)await chrome.storage.local.set({preferences:preferences()});
   await chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
+  if (chrome.permissions) await syncSites();
   const existing=await chrome.tabs.query({url:['https://www.bilibili.com/video/*','https://www.bilibili.com/bangumi/play/*','https://m.bilibili.com/video/*']});
   await Promise.allSettled(existing.map(async tab=>{
     if(details?.reason==='update')await page({tab},'migrate').catch(()=>{});
-    await chrome.scripting.executeScript({target:{tabId:tab.id},files:['quality.js','content.js']});
+    await chrome.scripting.executeScript({target:{tabId:tab.id},files:['quality.js','surface.js','content.js']});
   }));
 });

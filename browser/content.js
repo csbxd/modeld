@@ -1,6 +1,8 @@
 (() => {
-  if (globalThis.__modeldBrowserContent22) return;
-  globalThis.__modeldBrowserContent22 = true;
+  if (globalThis.__modeldBrowserContent222) return;
+  globalThis.__modeldBrowserContent222 = true;
+  for (const old of document.querySelectorAll?.('.bpx-player-video-wrap [data-modeld-output]') || [])
+    old.remove();
   async function call(type, values = {}) {
     const reply = await chrome.runtime.sendMessage({type, ...values});
     if (!reply?.ok) throw Object.assign(Error(reply?.error || '扩展连接失败'), {code:reply?.code});
@@ -62,7 +64,9 @@
       this.preferences = opened.preferences;
       this.media = this.created.manifest.media;
       this.identity = opened.source?.identity;
-      this.video = video();
+      this.clock = video();
+      this.nativeClock = opened.source?.nativeClock;
+      this.video = replacing && this.nativeClock ? player.video : this.clock;
       this.source = new MediaSource();
       this.url = URL.createObjectURL(this.source);
       this.sourceClosed = () => {
@@ -128,6 +132,110 @@
       this.request('session.pause', {paused:value || this.video.paused}).catch(() => {});
     }
     segment(index) { return this.request('media.segment', {index}).then(bytes); }
+    // Reuse an active MSE pipeline only when the selected source, track
+    // layout and video codec agree. The codec levels themselves may differ.
+    splicePoint(first, count) {
+      const old = player, v = this.video, m = this.media;
+      const codec = this.preferences.videoCodec === 'av1' ? 'av01.' : 'avc1.';
+      if (!this.replacing || !old?.running || old.video !== v || !this.identity ||
+          old.identity !== this.identity || !old.buffer || !old.header ||
+          old.source.readyState === 'closed' || v.paused || v.seeking || v.ended ||
+          v.readyState < 3 || v.src !== old.url || v.srcObject || routeKey() !== originalRoute ||
+          old.preferences.videoCodec !== this.preferences.videoCodec ||
+          !old.created.mime_type.includes(codec) || !this.created.mime_type.includes(codec) ||
+          m.width !== old.media.width || m.height !== old.media.height ||
+          m.segment_seconds !== old.media.segment_seconds ||
+          m.duration_seconds !== old.media.duration_seconds || m.segment_count !== old.media.segment_count ||
+          old.created.mime_type.includes('mp4a.') !== this.created.mime_type.includes('mp4a.') ||
+          (old.created.mime_type !== this.created.mime_type && !old.buffer.changeType)) return -1;
+      const now = v.currentTime, until = now + ahead(v);
+      for (let i = Math.max(first, this.index(now) + 1); i < first + count; i++) {
+        const time = this.boundary(i);
+        if (i >= m.segment_count || time > until + 0.002) break;
+        // At fractional rates the first video PTS in the two fragments can
+        // differ. Only splice where both video and the copied AAC cut agree.
+        if (time > now + 0.35 * v.playbackRate && Math.abs(time - old.boundary(i)) < 1e-7)
+          return i;
+      }
+      return -1;
+    }
+    async splice(prepared, cutIndex) {
+      const old = player, cut = this.boundary(cutIndex);
+      const live = () => this.running && old.running && old === player;
+      // Freeze only the old fetch loop, never the media element or its clock.
+      old.committing = true;
+      const generation = ++old.generation;
+      await old.serial;
+      if (!live()) return;
+      if (old.generation !== generation || this.splicePoint(cutIndex, 1) !== cutIndex)
+        throw Error('播放进度已变化，保留原插帧档');
+      const change = old.created.mime_type !== this.created.mime_type;
+      let initialized = false, wrote = false;
+      try {
+        if (change) {
+          old.buffer.changeType(this.created.mime_type);
+          initialized = true;
+        }
+        await old.append(prepared.header);
+        initialized = true;
+        if (!live()) return;
+        if (old.generation !== generation || this.splicePoint(cutIndex, 1) !== cutIndex)
+          throw Error('播放进度已变化，保留原插帧档');
+        // Copy over the already buffered range first. A synchronous quota
+        // rejection leaves the old picture and future fragments intact.
+        const next = prepared.first + prepared.segments.length;
+        for (let i = cutIndex; i < next; ++i) {
+          await old.append(prepared.segments[i - prepared.first]);
+          if (!live()) return;
+          wrote = true;
+          if (old.generation !== generation) throw Error('播放位置已变化，保留原插帧档');
+        }
+        // Drop stale future GOPs, including disconnected ranges from seeks.
+        const end = this.boundary(next);
+        const ranges = old.buffer.buffered;
+        if (ranges.length && ranges.end(ranges.length - 1) > end + 0.025) {
+          await old.write(() => old.buffer.remove(end - 1e-6, Infinity));
+          if (!live()) return;
+        }
+        if (old.generation !== generation || routeKey() !== originalRoute || this.video.src !== old.url)
+          throw Error('播放位置已变化，保留原插帧档');
+        await this.request('session.commit');
+        if (!live()) return;
+      } catch (cause) {
+        if (!live()) return;
+        try {
+          if (wrote) await old.write(() => old.buffer.remove(cut - 1e-6, Infinity));
+          if (!live()) return;
+          if (initialized) {
+            if (change) old.buffer.changeType(old.created.mime_type);
+            await old.append(old.header);
+          }
+          if (wrote) old.tailAppended = false;
+        } catch {
+          // A fatal MSE parser error cannot be recovered on this SourceBuffer.
+          if (live()) await fail(Error('切换失败，已恢复原生画质'));
+          return;
+        }
+        if (cause.name === 'QuotaExceededError') throw Error('缓冲空间不足，保留原插帧档');
+        throw cause;
+      }
+      // Keep the old object and its listeners, updating only the lease and
+      // decoding configuration. No src assignment, pause, play, seek or load.
+      old.created = this.created;
+      old.preferences = this.preferences;
+      old.media = this.media;
+      old.header = prepared.header;
+      old.tailAppended = prepared.first + prepared.segments.length === this.media.segment_count;
+      old.oldUntil = cut;
+      old.seekHistory = old.generation !== generation;
+      old.sample = null;
+      old.detail = old.drops = '';
+      this.discard();
+      preparing = null;
+      old.hold(false);
+      old.finishTail(old.tailAppended).then(() => old.pump()).catch(cause => old.failure(cause));
+      old.status();
+    }
     async prepare() {
       // Keep DASH playing while the GPU and network prepare the first playable range.
       const v = this.video, seconds = this.media.segment_seconds;
@@ -137,7 +245,11 @@
       for (let pass = 0; pass < 3 && this.running; pass++) {
         const startTime = v.currentTime, began = Date.now();
         const usableLead = this.replacing ? Math.min(lead, Math.max(0, ahead(v) - 0.15)) : lead;
-        const first = Math.min(this.index(startTime + usableLead), Math.max(this.index(startTime), this.media.segment_count - 2));
+        let first = Math.min(this.index(startTime + usableLead), Math.max(this.index(startTime), this.media.segment_count - 2));
+        // Start on a common future keyframe if the current range covers it.
+        // The second prepared fragment doubles as a fallback if rendering is slow.
+        const future = this.splicePoint(first, 3);
+        if (future >= 0) first = future;
         // Let the server prefetch N+1 after N. Racing two HTTP requests here can
         // run N+1 first, forcing two extra DASH seeks on the serial GPU worker.
         const [header, initial] = await Promise.all([init, this.segment(first)]);
@@ -147,10 +259,17 @@
         if (next < this.media.segment_count) segments.push(await this.segment(next++));
         if (!this.running) return;
         if (pass === 0 && segments.length === 2) prediction.record((Date.now() - began) / 1000);
-        if (!v.paused && next < this.media.segment_count && this.index(v.currentTime) === next - 1 &&
-            this.boundary(next) - v.currentTime < 0.75 * v.playbackRate) {
+        // The clock may already be too close to a prepared keyframe to
+        // overwrite it safely, even while that fragment is still in the future.
+        // Fetch up to three more in order; stop as soon as a safe cut exists.
+        for (let extra = 0; extra < 3 && this.splicePoint(first, segments.length) < 0; ++extra) {
+          const nearEnd = !extra && !v.paused && next < this.media.segment_count &&
+            this.index(v.currentTime) === next - 1 && this.boundary(next) - v.currentTime < 0.75 * v.playbackRate;
+          if (!nearEnd && this.splicePoint(next, 1) < 0) break;
           segments.push(await this.segment(next++));
+          if (!this.running) return;
         }
+        if (this.splicePoint(first, segments.length) >= 0) return {header, first, segments};
         const elapsed = (Date.now() - began) / 1000;
         const end = Math.min(this.media.duration_seconds, this.boundary(next));
         // At high playback rates the first range may already have passed. Align the
@@ -186,10 +305,12 @@
       }
       const prepared = await this.prepare();
       if (!this.running) return;
-      if (routeKey() !== originalRoute || !this.video.isConnected || this.video !== video()) {
+      if (routeKey() !== originalRoute || !this.clock.isConnected || this.clock !== video()) {
         throw Error('播放器已切换，请重新选择插帧');
       }
       if (this.replacing) {
+        const cut = this.splicePoint(prepared.first, prepared.segments.length);
+        if (cut >= 0) return this.splice(prepared, cut);
         // commit closes the old HTTP connection. Invalidate its outstanding
         // reads before a canceled GET can tear down the new selection.
         player.committing = true;
@@ -205,11 +326,29 @@
         this.cancelOpen = resolve;
         this.source.addEventListener('sourceopen', resolve, {once: true});
       });
-      this.attached = true;
-      this.takeover = call('page.takeover', {value: {
-        url: this.url, duration: this.media.duration_seconds, identity: this.identity
-      }});
-      const saved = await this.takeover;
+      let saved;
+      if (this.nativeClock) {
+        const source = await call('page.probe');
+        if (!this.running) return;
+        if (source.identity !== this.identity || video() !== this.clock || this.clock.mediaKeys ||
+            (this.clock.videoWidth && (this.clock.videoWidth !== this.media.width ||
+             this.clock.videoHeight !== this.media.height)))
+          throw Error('准备期间原视频或清晰度发生变化，请重新选择插帧');
+        this.surface = globalThis.modeldVideoSurface(this.clock, {
+          nextFrame: time => this.boundary(this.index(time) + 1),
+          invalid: () => {if (this.running && player === this) stop();},
+          changed: () => {if (!this.initializing) this.status();}
+        });
+        this.video = this.surface.video;
+        this.video.src = this.url;
+        saved = {position:this.clock.currentTime, paused:this.clock.paused};
+      } else {
+        this.attached = true;
+        this.takeover = call('page.takeover', {value: {
+          url: this.url, duration: this.media.duration_seconds, identity: this.identity
+        }});
+        saved = await this.takeover;
+      }
       if (!this.running) return;
       this.listen('error', () => this.failure(Error('视频解码失败，已切回原流')));
       const timeout = setTimeout(() => this.failure(Error('浏览器未能打开插帧媒体')), 8000);
@@ -217,7 +356,8 @@
       clearTimeout(timeout);
       if (!this.running) return;
       this.buffer = this.source.addSourceBuffer(this.created.mime_type);
-      await this.append(prepared.header);
+      this.header = prepared.header;
+      await this.append(this.header);
       if (!this.running) return;
       this.source.duration = this.media.duration_seconds;
       const target = Math.max(0, Math.min(saved.position, this.media.duration_seconds - 0.001));
@@ -230,6 +370,7 @@
       this.listen('seeking', () => {
         if (this.initializing || !this.running) return;
         this.generation++;
+        if (this.oldUntil) this.seekHistory = true;
         this.pump().catch(cause => this.failure(cause));
       });
       this.listen('play', () => this.request('session.pause', {paused: !!this.switching}).catch(() => {}));
@@ -248,10 +389,15 @@
         this.video.currentTime = this.video.buffered.start(range) + 0.001;
       if (range < 0 && !this.video.ended) await this.fill(this.index(target), 2);
       if (!this.running) return;
-      if (!saved.paused) this.video.play().catch(() => {});
-      this.video.dispatchEvent(new Event('modeld.handoff'));
-      this.request('session.pause', {paused: this.video.paused}).catch(() => {});
       this.timer = setInterval(() => this.pump().catch(cause => this.failure(cause)), 300);
+      if (this.surface) {
+        await this.surface.start();
+        if (!this.running) return;
+      } else {
+        if (!saved.paused) this.video.play().catch(() => {});
+        this.video.dispatchEvent(new Event('modeld.handoff'));
+      }
+      this.request('session.pause', {paused: this.video.paused}).catch(() => {});
       this.statusTimer = setInterval(() => this.status(), 500);
       phase = 'on';
       render();
@@ -261,7 +407,8 @@
       if (!this.running || this.switching) return;
       const v = this.video, playing = !v.paused && !v.ended && !v.seeking;
       const buffer = ahead(v), waiting = playing && v.readyState < 3 && buffer < 0.15;
-      const next = waiting ? 'buffering' : 'on';
+      const aligning = this.surface && !this.surface.visible;
+      const next = waiting || aligning ? 'buffering' : 'on';
       const quality = v.getVideoPlaybackQuality?.();
       const now = Date.now();
       // Dropped frames can be caused by decoding, presentation, or a refresh-rate
@@ -278,7 +425,9 @@
         }
         this.sample = {at: now, frames: quality.totalVideoFrames, dropped: quality.droppedVideoFrames};
       }
-      const detail = waiting ? '正在等待插帧分段' : this.drops || '';
+      const queued = this.oldUntil && v.currentTime < this.oldUntil;
+      const detail = aligning ? '插帧同步中，继续显示原画质' : queued && !waiting ? '即将在关键帧切换'
+        : waiting ? '正在等待插帧分段' : this.drops || '';
       if (phase !== next || this.detail !== detail) {
         phase = next; this.detail = detail; render();
       }
@@ -300,6 +449,7 @@
         const data = await this.segment(i);
         if (!this.running || generation !== this.generation) return;
         await this.append(data);
+        if (!this.running || generation !== this.generation) return;
         if (i === this.media.segment_count - 1) tail = true;
       }
       await this.finishTail(tail);
@@ -322,6 +472,16 @@
       this.busy = true;
       const generation = this.generation;
       try {
+        // Once the new rate is playing, evict old-rate history. A later
+        // backward seek will request data from the new lease.
+        if (this.oldUntil && (this.seekHistory || this.video.currentTime >= this.oldUntil + 0.1)) {
+          const cut = this.oldUntil;
+          await this.write(() => this.buffer.remove(0, cut - 0.08));
+          if (!this.running || generation !== this.generation) return;
+          this.oldUntil = 0;
+          this.seekHistory = false;
+          await this.finishTail(false);
+        }
         // MSE extends removals to the next random access point. Keep the current
         // GOP and the AAC packet overlapping its start, even with zero lookback.
         const keep = this.video.currentTime - this.preferences.backSeconds;
@@ -362,6 +522,7 @@
       clearInterval(this.statusTimer);
       for (const [type, handler] of this.events) this.video.removeEventListener(type, handler);
       if (this.buffer?.updating) try { this.buffer.abort(); } catch {}
+      this.surface?.destroy();
     }
     discard() {
       this.retire();
@@ -438,7 +599,9 @@
     originalRoute = routeKey();
     error = ''; phase = 'opening'; fps = targetFps; render();
     try {
-      const opened = await call('session.open', {targetFps, replace:previous?.created.id});
+      const nativeClock = previous?.nativeClock ?? !!(globalThis.modeldVideoSurface &&
+        video()?.parentElement && !video().mediaKeys && document.pictureInPictureElement !== video());
+      const opened = await call('session.open', {targetFps, replace:previous?.created.id, nativeClock});
       if (current !== epoch) return;
       if (previous) replacementId = opened.created.id;
       if (opened.created.manifest.media.output_fps !== targetFps) throw Error('插帧帧率与所选档位不一致');
@@ -464,6 +627,7 @@
           if (current !== epoch) return;
         }
         previous.hold(false);
+        previous.pump().catch(reason => previous.failure(reason));
         fps = previous.media.output_fps;
         error = cause.message;
         phase = 'on';
@@ -486,7 +650,7 @@
     if (message.type === 'modeld.failure' && phase !== 'off' && !closing) fail(Error(message.error));
     if (message.type === 'modeld.status') {
       const v = player?.video, quality = v?.getVideoPlaybackQuality?.();
-      reply({phase, fps, error, detail: player?.detail, ahead: v ? ahead(v) : 0, rate: v?.playbackRate,
+      reply({phase, fps, error, detail: player?.detail, ahead: v ? ahead(v) : 0, rate: player?.clock?.playbackRate,
         frames: quality?.totalVideoFrames, dropped: quality?.droppedVideoFrames});
     }
   });
@@ -497,10 +661,18 @@
       toggle();
     }
   });
-  setInterval(() => {
+  const maintenance = setInterval(() => {
+    if (!chrome.runtime?.id) {
+      clearInterval(maintenance);
+      epoch++;
+      player?.discard();
+      preparing?.discard();
+      player = preparing = null;
+      return;
+    }
     menu.mount();
     if (phase !== 'off' && (routeKey() !== originalRoute ||
-        (player && (!player.video.isConnected || player.video !== video())))) stop();
+        (player && (!player.clock.isConnected || player.clock !== video())))) stop();
   }, 1000);
   window.addEventListener('modeld.native-source-change', () => { if (phase !== 'off') stop(); });
   document.addEventListener('fullscreenchange', menu.mount);

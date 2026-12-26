@@ -1,9 +1,9 @@
 use crate::{
     config::Config,
-    engine::{Engine, Segment, Stream},
+    engine::{Engine, Segment, Source, Stream},
     error::{ApiError, Result},
 };
-use modeld_protocol::{CreateSession, Media};
+use modeld_protocol::Media;
 use std::{
     ffi::{c_char, c_int, c_void, CStr, CString},
     ptr::NonNull,
@@ -22,6 +22,7 @@ struct RawSegment {
 }
 extern "C" {
     fn modeld_context_create(model: *const c_char, cache: *const c_char) -> *mut c_void;
+    fn modeld_context_trim_if_idle(context: *mut c_void) -> c_int;
     fn modeld_context_free(context: *mut c_void);
     fn modeld_cancel_token_create() -> *mut c_void;
     fn modeld_cancel_token_set(token: *mut c_void);
@@ -31,6 +32,15 @@ extern "C" {
     fn modeld_stream_open(
         context: *mut c_void,
         request: *const c_char,
+        settings: *const c_char,
+        cancellation: *mut c_void,
+    ) -> *mut c_void;
+    fn modeld_fragment_open(
+        context: *mut c_void,
+        data: *const u8,
+        length: usize,
+        duration_seconds: f64,
+        target_fps: c_int,
         settings: *const c_char,
         cancellation: *mut c_void,
     ) -> *mut c_void;
@@ -103,6 +113,13 @@ pub struct Backend {
 unsafe impl Send for Backend {}
 unsafe impl Sync for Backend {}
 impl Backend {
+    pub fn trim_if_idle(&self) -> Result<()> {
+        if unsafe { modeld_context_trim_if_idle(self.ptr.as_ptr()) } != 0 {
+            return Err(error());
+        }
+        Ok(())
+    }
+
     pub fn new(model: &str, cache: &str) -> Result<Arc<Self>> {
         let model = cstring(model)?;
         let cache = cstring(cache)?;
@@ -135,15 +152,11 @@ impl Drop for Guard {
 impl Engine for Backend {
     fn open(
         self: Arc<Self>,
-        request: &CreateSession,
+        request: &Source,
         config: &Config,
         cancellation: Arc<Cancellation>,
     ) -> Result<Arc<dyn Stream>> {
-        let expected_fps = request.target_fps.unwrap_or(modeld_protocol::FPS);
-        let request = cstring(
-            &serde_json::to_string(request)
-                .map_err(|_| ApiError::invalid("Invalid native input"))?,
-        )?;
+        let expected_fps = request.output_fps();
         let settings = cstring(
             &serde_json::json!({"segment_seconds":config.output.segment_seconds,
             "encoder":config.output.encoder(),"qp":config.output.quantizer(),"av1_vbr":config.output.av1_vbr(),
@@ -152,12 +165,36 @@ impl Engine for Backend {
         )?;
         let guard = Guard(
             NonNull::new(unsafe {
-                modeld_stream_open(
-                    self.ptr.as_ptr(),
-                    request.as_ptr(),
-                    settings.as_ptr(),
-                    cancellation.0.as_ptr(),
-                )
+                match request {
+                    Source::Remote(source) => {
+                        let json = cstring(
+                            &serde_json::to_string(source)
+                                .map_err(|_| ApiError::invalid("Invalid native input"))?,
+                        )?;
+                        modeld_stream_open(
+                            self.ptr.as_ptr(),
+                            json.as_ptr(),
+                            settings.as_ptr(),
+                            cancellation.0.as_ptr(),
+                        )
+                    }
+                    Source::Fragment {
+                        bytes,
+                        duration_seconds,
+                        target_fps,
+                    } => {
+                        // The native stream owns a private copy before this call returns.
+                        modeld_fragment_open(
+                            self.ptr.as_ptr(),
+                            bytes.as_ptr(),
+                            bytes.len(),
+                            *duration_seconds,
+                            *target_fps as c_int,
+                            settings.as_ptr(),
+                            cancellation.0.as_ptr(),
+                        )
+                    }
+                }
             })
             .ok_or_else(error)?,
         );

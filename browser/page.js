@@ -1,13 +1,14 @@
 (()=>{
   // Older versions installed a non-configurable bridge in the page's main
   // world. Chrome can replace the extension without reloading the document.
-  const key=Symbol.for('org.csbxd.modeld.page.v2_2');
+  const key=Symbol.for('org.csbxd.modeld.page.v2_2_2');
   if(window[key])return;
   let active=null,restoring=null;
   const video=()=>window.player?.mediaElement?.()||document.querySelector('video,bwp-video');
   async function migrate(){
     if(active)return restore();
-    const legacy=window[Symbol.for('org.csbxd.modeld.page')];
+    const legacy=['org.csbxd.modeld.page.v2_2','org.csbxd.modeld.page']
+      .map(name=>window[Symbol.for(name)]).find(api=>api?.active?.());
     if(!legacy?.active?.())return;
     const cid=window.player?.getManifest?.()?.cid,prior=legacy.probe()?.cid;
     if(cid&&prior&&String(cid)!==String(prior))return;
@@ -43,7 +44,7 @@
     return sameMedia(state)&&state.k.player===state.adapter&&
       (!state.url||(state.v.src===state.url&&!state.v.srcObject));
   }
-  function probe(){
+  function probe(options){
     if(active){
       if(!ownsSource(active))throw Error('播放器已切换，请重新选择插帧');
       return {...active.source,position:active.v.currentTime,paused:active.v.paused};
@@ -58,9 +59,9 @@
       throw Error('请先结束 B 站试看，选择可完整播放的画质后再插帧');
     const videoUrls=urls(selectedVideo,manifest.video);
     const audioEntries=manifest.audio||[];
-    if(!selectedAudio&&audioEntries.length)throw Error('当前音轨尚未准备好，请先播放几秒后再开启插帧');
+    if(!options?.nativeClock&&!selectedAudio&&audioEntries.length)throw Error('当前音轨尚未准备好，请先播放几秒后再开启插帧');
     let audio=null;
-    if(selectedAudio){
+    if(selectedAudio&&!options?.nativeClock){
       const exact=audioEntries.find(entry=>file(entry.baseUrl)===file(selectedAudio));
       // The browser transport accepts the selected AAC track without changing audio quality.
       if(!exact)throw Error('当前选中的音轨不在标准 AAC 列表中，请先在 B 站切换为标准音质');
@@ -69,7 +70,7 @@
     if(v.videoWidth>0&&(Math.max(v.videoWidth,v.videoHeight)>1920||Math.min(v.videoWidth,v.videoHeight)>1080))
       throw Error('请在 B 站选择 1080p 或以下画质');
     return {video:videoUrls,audio,width:v.videoWidth,height:v.videoHeight,
-      identity:JSON.stringify([info.bvid,info.cid,file(selectedVideo),file(selectedAudio)]),
+      identity:JSON.stringify([info.bvid,info.cid,file(selectedVideo),options?.nativeClock?'':file(selectedAudio)]),
       position:v.currentTime,duration:v.duration,paused:v.paused,bvid:info.bvid,cid:info.cid,p:info.p,
       user_agent:navigator.userAgent,title:document.title};
   }

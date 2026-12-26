@@ -42,3 +42,12 @@ printf '结果保存在 %s\n' "$work"
 - `nv12_sha256` 校验有效 NV12 像素，显式测试带行对齐的目标。每组三帧取首尾帧，在 t 为 0、0.25、0.5、0.75、1 时输出，随后分别取首中、中尾帧计算中点，再用不连续索引、t 为 0.375 检查缓存回收。每次测速前后重复验证，后一次倒序提交，改变槽位和图片回收顺序。将测试对数设成 0 可单独检查像素一致性。
 - `fp32_sha256` 仅包含插值项，顺序与上述 NV12 一致，跳过 t 为 0 和 1 的原帧。基准在独立一轮中读取进入 NV12 转换前的 FP32 RGB。生产编译不包含读取逻辑。
 - `rife-faults` 是 Linux 下的独立异常恢复测试，需要支持 `--wrap` 的链接器。测试在指定目录内新建临时缓存，模拟 CUDA 事件和缓存文件故障，校验输出恢复，并报告反复加载、释放后的显存变化。临时缓存由测试程序自行清理。
+
+### Shared workspace checks
+
+On an idle VMM-capable GPU, build the optional `rife-workspace` target. Run
+`rife-workspace MODEL.onnx CACHE_DIRECTORY 30` to check release after idle,
+remapping after failed allocations, two per-stream bindings, unmodified original
+frames, profile changes and the fixed-memory fallback. Its linker wrappers
+exist only in the benchmark executable. The free-memory checks assume no other
+process is allocating or releasing device memory during a run.

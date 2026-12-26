@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 function playback({bufferSeconds = 12, backSeconds = 60, mediaDuration = 6, metadata = {}} = {}) {
   const requests = [], intervals = new Map();
-  const state = {ranges: [], ends: 0, reopens: 0, opens: 0, restores: 0, takeovers: 0, targets: [], revoked: [], calls: []};
+  const state = {removals: [], changes: [], ranges: [], ends: 0, reopens: 0, opens: 0, restores: 0, takeovers: 0, targets: [], revoked: [], calls: []};
   const video = Object.assign(new EventTarget(), {
     currentTime: 0, paused: true, isConnected: true, playbackRate: 1,
     buffered: {
@@ -18,10 +18,23 @@ function playback({bufferSeconds = 12, backSeconds = 60, mediaDuration = 6, meta
   });
   class MediaSource extends EventTarget {
     static isTypeSupported() {return true;}
-    constructor() {super(); this.readyState = 'closed'; state.source = this;}
+    constructor() {super(); this.readyState = 'closed'; state.opening = this;}
     addSourceBuffer() {
       const buffer = Object.assign(new EventTarget(), {
-        updating: false,
+        updating: false, buffered: video.buffered,
+        changeType(type) {
+          if (state.rejectType) throw Error('Unsupported switch');
+          state.changes.push(type);
+        },
+        remove(start, end) {
+          state.removals.push([start, end]);
+          state.ranges = state.ranges.flatMap(([a,b]) => {
+            const left = [a, Math.min(b, Math.round(start))], right = [Math.max(a, Math.round(end)), b];
+            return [left,right].filter(([from,to]) => to > from);
+          });
+          state.source.readyState = 'open';
+          queueMicrotask(() => buffer.dispatchEvent(new Event('updateend')));
+        },
         appendBuffer(data) {
           if (data[0] === state.quotaIndex + 1) throw new DOMException('Media buffer is full', 'QuotaExceededError');
           state.source.readyState = 'open';
@@ -40,6 +53,7 @@ function playback({bufferSeconds = 12, backSeconds = 60, mediaDuration = 6, meta
                 else state.ranges.push(range);
               }
             }
+            state.onAppend?.(data[0]);
             buffer.updating = false;
             buffer.dispatchEvent(new Event('updateend'));
           });
@@ -65,6 +79,7 @@ function playback({bufferSeconds = 12, backSeconds = 60, mediaDuration = 6, meta
   const preferences = {bufferSeconds, backSeconds};
   const reply = value => ({ok: true, value});
   const chrome = {runtime: {
+    id: 'test-extension',
     onMessage: {addListener(fn) {state.message = fn;}},
     async sendMessage(message) {
       state.calls.push(message);
@@ -76,11 +91,17 @@ function playback({bufferSeconds = 12, backSeconds = 60, mediaDuration = 6, meta
           state.targets.push(message.targetFps);
           if (message.replace && state.full) return {ok:false, code:'session_limit', error:'All slots occupied'};
           await state.holdOpen;
-          return reply({preferences, created: {
+          return reply({preferences: {...preferences, videoCodec:state.codec},
+            source: {identity: state.identity}, created: {
             id:'session' + state.opens,
-            mime_type: 'video/mp4', manifest: {media: {...metadata, output_fps: state.actualFps ?? message.targetFps, duration_seconds: mediaDuration, segment_seconds: 2, segment_count: Math.ceil(mediaDuration / 2)}}
+            mime_type: state.mime?.(message.targetFps) ?? 'video/mp4',
+            manifest: {media: {...metadata, ...state.extra?.(message.targetFps),
+              output_fps: state.actualFps ?? message.targetFps, duration_seconds: mediaDuration,
+              segment_seconds: 2, segment_count: Math.ceil(mediaDuration / 2)}}
           }});
-        case 'session.commit': await state.holdCommit; return reply(null);
+        case 'session.commit':
+          await state.holdCommit;
+          return state.rejectCommit ? {ok:false, error:'Rejected'} : reply(null);
         case 'session.stop': await state.holdClose; return reply(null);
         case 'session.pause': return state.failLease ? {ok: false, error: 'Temporary lease failure'} : reply(null);
         case 'page.restore': state.restores++; return reply(null);
@@ -88,6 +109,9 @@ function playback({bufferSeconds = 12, backSeconds = 60, mediaDuration = 6, meta
           state.takeovers++;
           await state.holdSwitch;
           state.ranges = [];
+          state.source = state.opening;
+          video.src = message.value.url;
+          video.readyState = 4;
           queueMicrotask(() => {state.source.readyState = 'open'; state.source.dispatchEvent(new Event('sourceopen'));});
           return reply({position: video.currentTime, paused: video.paused});
         case 'media.init': return reply({base64: 'AA=='});
@@ -702,4 +726,171 @@ test('canceling a rate change from the quality list keeps the visible quality', 
     assert.deepEqual(p.state.targets,[60,120]);
     assert(p.state.calls.some(m => m.type === 'session.cancelReplacement' && m.session === 'session1'));
   }
+});
+
+async function livePlayback(initial = 60, extra) {
+  const p = playback({mediaDuration: 40});
+  Object.assign(p.state, {
+    codec: 'h264', identity: 'video+audio', extra,
+    mime: fps => 'video/mp4; codecs="' + (fps === 60 ? 'avc1.64002A' : 'avc1.640033') + ',mp4a.40.2"'
+  });
+  p.video.paused = false;
+  p.video.playbackRate = 2;
+  await p.state.select(initial);
+  await p.flush();
+  p.video.currentTime = 0.45;
+  return p;
+}
+
+test('60 and 120 FPS switch in place at a future keyframe, including backward seeks and another switch', async () => {
+  for (const initial of [60,120]) {
+    const {state, video, flush, intervals} = await livePlayback(initial);
+    const {source, buffer} = state;
+    const target = 180 - initial;
+    state.ranges.push([20,26]);
+    await state.select(target);
+    await flush();
+    assert.equal(state.phase, 'on');
+    assert.equal(state.fps, target);
+    assert.equal(state.takeovers, 1);
+    assert.equal(state.source, source);
+    assert.equal(state.buffer, buffer);
+    assert.equal(video.src, 'blob:test1');
+    assert.equal(video.currentTime, 0.45);
+    assert.equal(video.playbackRate, 2);
+    assert.equal(video.paused, false);
+    assert.equal(state.calls.find(c => c.session === 'session2' && c.type === 'media.segment').index, 1);
+    assert.equal(state.calls.filter(c => c.type === 'session.commit').length, 1);
+    assert.deepEqual(state.changes, [state.mime(target)]);
+    assert.equal(state.ranges.length, 1);
+    assert.equal(state.removals.length, 1);
+    assert(Math.abs(state.removals[0][0] - 6) < 0.001);
+    video.currentTime = 2.2;
+    await intervals.get(300)();
+    await flush();
+    assert.equal(state.ranges[0][0], 2);
+    video.currentTime = 0.5;
+    video.dispatchEvent(new Event('seeking'));
+    await flush();
+    assert(state.calls.some(c => c.type === 'media.segment' && c.session === 'session2' && c.index === 0));
+    await state.select(initial);
+    await flush();
+    assert.equal(state.calls.find(c => c.targetFps === initial && c.replace).replace, 'session2');
+    assert.equal(state.takeovers, 1);
+    assert.equal(state.fps, initial);
+    assert.equal(state.source, source);
+    await state.restoreNative(() => {});
+    assert.equal(state.restores, 1);
+    assert.deepEqual(state.revoked, ['blob:test2', 'blob:test3', 'blob:test1']);
+  }
+});
+
+test('late preparation chooses the next joint keyframe at 2x without seeking', async () => {
+  const {state,video,flush} = await livePlayback();
+  const appended = [];
+  state.onAppend = packet => appended.push(packet);
+  state.onSegment = index => { if (index === 2) video.currentTime = 2.4; };
+  await state.select(120);
+  await flush();
+  assert.deepEqual(appended.slice(0,2), [0,3]);
+  assert.equal(video.currentTime, 2.4);
+  assert.equal(state.takeovers, 1);
+  assert.equal(state.fps, 120);
+});
+
+test('incompatible source, codec, audio layout or noncoincident NTSC boundary uses the attach path', async () => {
+  for (const variant of ['identity','codec','mime','audio','paused','fractional','unsupported']) {
+    const {state,video} = await livePlayback(60, variant === 'fractional'
+      ? fps => ({output_rate:{numerator: fps * 1000, denominator:1001}}) : undefined);
+    if (variant === 'identity') state.identity = 'changed';
+    if (variant === 'codec') state.codec = 'av1';
+    if (variant === 'mime') state.mime = () => 'video/mp4; codecs="av01.0.09M.08,mp4a.40.2"';
+    if (variant === 'audio') state.mime = () => 'video/mp4; codecs="avc1.640033"';
+    if (variant === 'paused') video.paused = true;
+    if (variant === 'unsupported') state.buffer.changeType = undefined;
+    if (variant === 'fractional') {
+      video.currentTime = 8.5;
+      state.ranges = [[0,16]];
+    }
+    await state.select(120);
+    assert.equal(state.takeovers, 2, variant);
+    assert.deepEqual(state.changes, []);
+    assert.deepEqual(state.removals, []);
+  }
+});
+
+test('quota, codec change, seek and commit errors roll back the original lease without a new src', async () => {
+  for (const mode of ['quota','codec','seek','commit']) {
+    const {state,video,flush} = await livePlayback();
+    if (mode === 'quota') state.quotaIndex = 1;
+    if (mode === 'codec') state.rejectType = true;
+    if (mode === 'commit') state.rejectCommit = true;
+    if (mode === 'seek') state.onAppend = packet => {
+      if (packet === 2) video.dispatchEvent(new Event('seeking'));
+    };
+    await state.select(120);
+    await flush();
+    assert.equal(state.fps, 60, mode);
+    assert.equal(state.phase, 'on');
+    assert.equal(video.src, 'blob:test1');
+    assert.equal(state.takeovers, 1);
+    assert.equal(state.restores, 0);
+    assert(state.calls.some(c => c.type === 'session.abort' && c.session === 'session2'));
+    if (mode === 'quota' || mode === 'codec') {
+      assert.equal(state.removals.length, 0);
+      assert(state.ranges[0][1] >= 8);
+    } else {
+      assert(state.removals.some(([start]) => Math.abs(start - 2) < 0.001));
+      assert(state.ranges[0][1] >= 6);
+    }
+    if (mode !== 'codec') assert.equal(state.changes.at(-1), state.mime(60));
+    if (mode === 'quota') assert.match(state.error, /空间不足/);
+  }
+});
+
+test('canceling after a splice append never commits a stale lease or touches restored playback', async () => {
+  const {state,flush} = await livePlayback();
+  state.onAppend = packet => {
+    if (packet === 2) state.restoreNative(() => {});
+  };
+  await state.select(120);
+  await flush();
+  assert.equal(state.phase, 'off');
+  assert.equal(state.restores, 1);
+  assert.equal(state.takeovers, 1);
+  assert.equal(state.removals.length, 0);
+  assert(!state.calls.some(c => c.type === 'session.commit'));
+});
+
+test('a narrow 2x keyframe margin extends the staged range without changing the video source', async () => {
+  const {state, video, flush} = await livePlayback();
+  const appended = [];
+  state.onAppend = packet => appended.push(packet);
+  state.onSegment = index => {
+    if (index === 2) video.currentTime = 3.6;
+    if (index === 3) video.currentTime = 5.1;
+  };
+  await state.select(120);
+  await flush();
+  assert.deepEqual(appended.slice(0,2), [0,4]);
+  assert.equal(state.takeovers, 1);
+  assert.equal(state.fps, 120);
+  assert.equal(video.currentTime, 5.1);
+});
+
+test('a late failure on the old connection cannot retire the source reused by the new rate', async () => {
+  const {state, intervals, flush} = await livePlayback();
+  let release;
+  state.holdOld = new Promise(resolve => {release = resolve;});
+  const oldRead = intervals.get(300)();
+  await flush();
+  await state.select(120);
+  release();
+  await oldRead;
+  await flush();
+  assert.equal(state.takeovers, 1);
+  assert.equal(state.restores, 0);
+  assert.equal(state.phase, 'on');
+  assert.equal(state.fps, 120);
+  assert(state.calls.some(c => c.type === 'media.segment' && c.session === 'session2' && c.index === 3));
 });

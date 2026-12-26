@@ -1,0 +1,191 @@
+{
+  "extensionVersion": "2.3.0",
+  "date": "2026-12-26",
+  "environment": "Chrome 159 on Linux arm64, four separate Xvfb profiles, local loopback test host and synthetic playback pages only. No personal profile access or GPU requests.",
+  "popupCssSize": [
+    420,
+    598
+  ],
+  "firstLoad": {
+    "youtube": {
+      "afterDenial": {
+        "switches": {
+          "universal": false,
+          "youtube": false
+        },
+        "origins": [],
+        "scripts": []
+      },
+      "afterGrant": {
+        "switches": {
+          "universal": false,
+          "youtube": true
+        },
+        "origins": [
+          "https://www.youtube.com/*"
+        ],
+        "scripts": [
+          "modeld-youtube",
+          "modeld-youtube-capture"
+        ]
+      }
+    },
+    "universal": {
+      "afterDenial": {
+        "switches": {
+          "universal": false,
+          "youtube": false
+        },
+        "origins": [],
+        "scripts": []
+      },
+      "afterGrant": {
+        "switches": {
+          "universal": true,
+          "youtube": false
+        },
+        "origins": [
+          "http://*/*",
+          "https://*/*"
+        ],
+        "scripts": [
+          "modeld-universal",
+          "modeld-universal-capture"
+        ]
+      }
+    }
+  },
+  "grantOrder": {
+    "universalFirst": {
+      "afterInitialInstall": {
+        "switches": {
+          "universal": false,
+          "youtube": false
+        },
+        "origins": [],
+        "scripts": []
+      },
+      "afterBothGranted": {
+        "switches": {
+          "universal": true,
+          "youtube": true
+        },
+        "origins": [
+          "http://*/*",
+          "https://*/*",
+          "https://www.youtube.com/*"
+        ],
+        "scripts": [
+          "modeld-universal",
+          "modeld-universal-capture",
+          "modeld-youtube",
+          "modeld-youtube-capture"
+        ]
+      },
+      "afterUniversalOff": {
+        "switches": {
+          "universal": false,
+          "youtube": true
+        },
+        "origins": [
+          "https://www.youtube.com/*"
+        ],
+        "scripts": [
+          "modeld-youtube",
+          "modeld-youtube-capture"
+        ]
+      }
+    },
+    "youtubeFirst": {
+      "afterInitialInstall": {
+        "switches": {
+          "universal": false,
+          "youtube": false
+        },
+        "origins": [],
+        "scripts": []
+      },
+      "afterBothGranted": {
+        "switches": {
+          "universal": true,
+          "youtube": true
+        },
+        "origins": [
+          "http://*/*",
+          "https://*/*",
+          "https://www.youtube.com/*"
+        ],
+        "scripts": [
+          "modeld-universal",
+          "modeld-universal-capture",
+          "modeld-youtube",
+          "modeld-youtube-capture"
+        ]
+      },
+      "afterUniversalOff": {
+        "switches": {
+          "universal": false,
+          "youtube": true
+        },
+        "origins": [
+          "https://www.youtube.com/*"
+        ],
+        "scripts": [
+          "modeld-youtube",
+          "modeld-youtube-capture"
+        ]
+      }
+    }
+  },
+  "userInterface": {},
+  "regressions": {
+    "original": "Disabling universal access also dropped YouTube access and scripts.",
+    "firstFix": "Narrow grant restored but two of two already-loaded playback fixtures lost the quality menu.",
+    "final": "Rechecked after wildcard removal. Four of four already-open synthetic player fixtures retained the two menu rows and the page media bridge.",
+    "injectedRejection": "One isolated popup received a simulated negative API response to narrow re-grant. Other permission decisions used native Chrome dialogs."
+  },
+  "checks": [
+    "universalFirst default access is Bilibili only",
+    "universalFirst both pairs installed",
+    "universalFirst popup retains all playback fields and connection",
+    "universalFirst action popup remains 420x598",
+    "universalFirst no additional settings tab",
+    "universalFirst no prefilled credential",
+    "universalFirst narrow YouTube grant survives broad revocation",
+    "universalFirst same-profile reloading through developer API preserved site settings",
+    "youtubeFirst default access is Bilibili only",
+    "youtubeFirst both pairs installed",
+    "youtubeFirst popup retains all playback fields and connection",
+    "youtubeFirst action popup remains 420x598",
+    "youtubeFirst no additional settings tab",
+    "youtubeFirst no prefilled credential",
+    "youtubeFirst narrow YouTube grant survives broad revocation",
+    "youtubeFirst same-profile reloading through developer API preserved site settings",
+    "decline youtube permission in real Chrome prompt",
+    "accept youtube only",
+    "persist non-default preferences youtube",
+    "open player retained youtube run 1",
+    "open player retained youtube run 2",
+    "saved settings preserved across full isolated Chrome restart and dev reload youtube",
+    "decline universal permission in real Chrome prompt",
+    "accept universal only",
+    "persist non-default preferences universal",
+    "open player retained universal run 1",
+    "open player retained universal run 2",
+    "saved settings preserved across full isolated Chrome restart and dev reload universal",
+    "disabling YouTube leaves universal active",
+    "changing both toggles to off clears permissions",
+    "external revocation clears both registrations",
+    "simulated failed narrow re-grant updates both checkboxes and provides a readable action"
+  ],
+  "restartScope": "A full Chrome restart removes temporary Extensions.loadUnpacked installations. Playback parameters and service settings were preserved on developer reinstallation. Persistence of optional permissions across a full restart requires a signed release and is not asserted here.",
+  "files": {
+    "popup.js": "3cd737da314bc80bee70ec53456e3d059f101ef7ba817563b58daf52728fd2a9",
+    "popup.html": "c6527b312f5f350d10154838bb753b72cb4aa167edbc6c216959f4e4c9a13ade",
+    "popup.css": "f9ac723caee776fbcca2459a54c30948b73fddab83c64c67e1e11675fcf7c9c1",
+    "sites.js": "4be81fe3f413f81f0536fd8022ba90497b19218c395f098c1a8b21ef80e622fd",
+    "background.js": "d5cacbc38b1ec0343ed76cdea72f519e986f89552fc74fb22da8a436d3f25a3c"
+  },
+  "passed": true,
+  "checkCount": 32
+}

@@ -25,7 +25,8 @@ function snapshot() {
   return {
     state: root?.dataset.modeldState, label: root?.dataset.modeldError,
     time: video?.currentTime, duration: video?.duration, ended: video?.ended, paused: video?.paused,
-    ready: video?.readyState, frames: video?.getVideoPlaybackQuality().totalVideoFrames,
+    ready: video?.readyState, frames: (document.querySelector('[data-modeld-output]')?.shadowRoot?.querySelector('video')
+      || video)?.getVideoPlaybackQuality().totalVideoFrames,
     buffer: video ? Array.from({length: video.buffered.length}, (_, i) => [video.buffered.start(i), video.buffered.end(i)]) : []
   };
 }

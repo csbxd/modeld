@@ -1,6 +1,7 @@
 #include "modeld/api.hpp"
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <condition_variable>
 #include <csignal>
 #include <deque>
@@ -15,6 +16,24 @@
 
 namespace {
 using namespace modeld;
+constexpr size_t max_fragment = 16U << 20;
+constexpr size_t max_encoded = (max_fragment + 2) / 3 * 4;
+std::string decode_fragment(const Json &message) {
+    const auto &encoded = message.at("data").get_ref<const std::string &>();
+    if (encoded.size() < 44 || encoded.size() > max_encoded || encoded.size() % 4 != 0)
+        throw Error(422, "Invalid video fragment size");
+    const size_t padding = encoded.ends_with("==") ? 2 : encoded.ends_with("=") ? 1 : 0;
+    if (encoded.find('=') < encoded.size() - padding)
+        throw Error(422, "Invalid video fragment padding");
+    std::string bytes(encoded.size() / 4 * 3, '\0');
+    const int n = EVP_DecodeBlock(reinterpret_cast<unsigned char *>(bytes.data()),
+                                  reinterpret_cast<const unsigned char *>(encoded.data()),
+                                  static_cast<int>(encoded.size()));
+    if (n != static_cast<int>(bytes.size()) || bytes.size() - padding > max_fragment)
+        throw Error(422, "Invalid video fragment encoding");
+    bytes.resize(bytes.size() - padding);
+    return bytes;
+}
 std::filesystem::path directory() {
     const char *xdg = std::getenv("XDG_CONFIG_HOME"), *home = std::getenv("HOME");
     return std::filesystem::path(xdg ? xdg : std::string(home ? home : "") + "/.config") / "modeld";
@@ -197,7 +216,10 @@ struct Host {
             result["browser"] = api.request("GET", "/api/v2/browser/capabilities", nullptr, stop);
             return result;
         }
-        if (action == "open") {
+        if (action == "fragment_support")
+            return {{"max_bytes", max_fragment}};
+        if (action == "open" || action == "fragment") {
+            const bool fragment = action == "fragment";
             const auto c = load();
             ApiClient api(c);
             const auto video_codec = message.value("video_codec", std::string("h264"));
@@ -208,17 +230,28 @@ struct Host {
                 throw Error(422, "Invalid browser user agent");
             const Json headers = {{"Referer", "https://www.bilibili.com/"},
                                   {"User-Agent", user_agent}};
-            Json body = {{"model", model_id},
-                         {"video", {{"urls", sources(message.at("video"))}, {"headers", headers}}}};
+            Json body = Json::object();
+            if (fragment) {
+                const auto duration = message.at("duration_seconds").get<double>();
+                if (!std::isfinite(duration) || duration < 0.01 || duration > 16.0)
+                    throw Error(422, "Invalid fragment duration");
+                body["duration_seconds"] = duration;
+                body["video_codec"] = video_codec;
+            } else {
+                body = {{"model", model_id},
+                        {"video", {{"urls", sources(message.at("video"))}, {"headers", headers}}}};
+            }
             const auto fps = message.contains("target_fps") ? message.at("target_fps") : Json(60);
             if (!fps.is_number_integer() || (fps != 60 && fps != 120))
                 throw Error(422, "插帧目标只能为 60 或 120 FPS");
-            if (message.contains("audio") && !message["audio"].is_null())
+            if (!fragment && message.contains("audio") && !message["audio"].is_null())
                 body["audio"] = {{"urls", sources(message["audio"])}, {"headers", headers}};
             Json capabilities;
-            if (video_codec == "av1" || message.contains("target_fps"))
+            if (!fragment && (video_codec == "av1" || message.contains("target_fps")))
                 capabilities = api.request("GET", "/api/v2/browser/capabilities", nullptr, stop);
-            if (message.contains("target_fps")) {
+            if (fragment) {
+                body["target_fps"] = fps;
+            } else if (message.contains("target_fps")) {
                 const auto rates = capabilities.value("output_fps_options", Json::array());
                 if (rates.is_array() && std::find(rates.begin(), rates.end(), fps) != rates.end())
                     body["target_fps"] = fps;
@@ -226,7 +259,10 @@ struct Host {
                     throw Error(422, "远端 modeld 不支持 120 FPS，请升级至 2.2 或更高版本。",
                                 "unsupported_media");
             }
-            if (video_codec == "av1") {
+            if (fragment && video_codec == "av1") {
+                body["target_bitrate_mbps"] = message.at("target_bitrate_mbps").get<int>();
+                body["max_bitrate_mbps"] = message.at("max_bitrate_mbps").get<int>();
+            } else if (video_codec == "av1") {
                 const auto vbr = capabilities.value("av1_vbr", Json());
                 if (!vbr.is_object())
                     throw Error(422, "远端 modeld 未提供 AV1 VBR，请升级服务端或选择 H.264。",
@@ -243,7 +279,11 @@ struct Host {
             } else {
                 body["qp"] = message.contains("qp") ? message.at("qp") : Json(18);
             }
-            auto created = api.request("POST", "/api/v2/browser/sessions", body, stop);
+            if (fragment && body.dump().size() > 512)
+                throw Error(422, "Invalid fragment metadata");
+            auto created = fragment ? api.request("POST", "/api/v2/browser/fragments", body, stop,
+                                                  decode_fragment(message))
+                                    : api.request("POST", "/api/v2/browser/sessions", body, stop);
             auto normal = created;
             normal.erase("mime_type");
             normal.erase("av1_vbr");
@@ -339,7 +379,7 @@ struct Host {
                 break;
             const uint32_t size = uint32_t(bytes[0]) | (uint32_t(bytes[1]) << 8) |
                                   (uint32_t(bytes[2]) << 16) | (uint32_t(bytes[3]) << 24);
-            if (!size || size > (1U << 20))
+            if (!size || size > max_encoded + 2048)
                 break;
             std::string data(size, '\0');
             if (!std::cin.read(data.data(), size))
@@ -349,7 +389,9 @@ struct Host {
                 !message["id"].is_number_integer())
                 break;
             std::unique_lock lock(queue_mutex);
-            ready.wait(lock, [&] { return queue.size() < 16; });
+            // Bound queued memory even when a full fragment is sent. The
+            // host still accepts small control messages while one is read.
+            ready.wait(lock, [&] { return queue.size() < (size > (1U << 20) ? 1U : 16U); });
             queue.push_back(std::move(message));
             ready.notify_all();
         }

@@ -30,7 +30,7 @@ The mpv adapter constructs an EDL timeline with a shared initialization prefix. 
 
 ## Invariants
 
-- Source inputs are HTTP(S) URL lists with their own validated headers. Separate audio can have independent credentials and backup URLs.
+- URL inputs are HTTP(S) address lists with their own validated headers. The browser fragment route instead accepts a bounded video-only MP4 or WebM byte range with no external resources. Separate audio can have independent credentials and backup URLs.
 - A session slot remains occupied until native probing or rendering actually exits. Disconnecting a create request signals cancellation; it does not detach work outside the limit.
 - The GPU worker serializes inference. Duplicate requests share one pending result. Pending work is bounded by the global queue; completed results use LRU eviction.
 - Leases renew on explicit lease updates and media demand. Observability queries do not keep abandoned sessions alive.
@@ -55,7 +55,9 @@ The optimized graph is specific to the checked model fingerprint. It evaluates o
 
 ## Browser handoff
 
-The extension adds two entries to Bilibili's own quality list and leaves native IDs unchanged. Session creation and first-fragment downloads run while the original player can continue playing. The adapter rechecks the media identity before detaching DASH, then restores the current position, rate, volume, mute and pause state. Switching between interpolation rates reuses that adapter. The visible stream retains its own session and can replenish its buffer while a second session prepares the requested rate. At commit, stale GETs are invalidated and the previous lease is closed. A failed preparation keeps the previous stream. On a single-slot service, the player restores DASH before releasing the old slot and opening the new session. Choosing a native quality restores DASH and delegates to Bilibili.
+The extension leaves Bilibili's native quality IDs intact. The selected site player remains the master clock and plays its own audio. A muted video in a sibling shadow tree displays the interpolated picture only after a synchronized frame is ready. Seeking, network stalls or a pending quality change can temporarily reveal the native picture. For compatible 60 and 120 fps streams the same SourceBuffer switches at an overlapping future keyframe. The legacy source adapter still handles players without a suitable host element or in picture-in-picture mode.
+
+YouTube and generic playback are separate optional grants. The site continues to feed its own MediaSource. A bounded in-page cache collects supported clear, single-video-track MP4 and WebM windows. Complete adjacent GOPs with matching initialization and verified timestamps may supply the next keyframe to interpolate the last interval. Public progressive MP4 files on generic sites use anonymous range reads and a video-only remux. All window requests use the authenticated browser fragment API. Output PTS are local to a window and mapped to the native player timeline when appended. No URL extractor or account integration is required.
 
 The native host reuses the media HTTP connection and keeps control calls independent. Each binary chunk fits in the native messaging limit and ends on a base64 boundary except for the final chunk. The server cache and HTTP responses share immutable output bytes. Clients distinguish output frames, model-generated frames, render duration, download times, playback buffer and browser-reported drops.
 
@@ -64,3 +66,9 @@ The native host reuses the media HTTP connection and keeps control calls indepen
 Both configuration files reject unknown fields. A deployment migrates the operator's endpoint, credentials, bind address and limits once, then installs matching 2.0 client/server packages. Requests without a target keep the original v2 fixed 60 fps timeline. The browser checks target and VBR capabilities before opening a newer profile.
 
 Portage owns programs, SDK/model dependencies, service definitions and examples. Credentials, NetBird addresses and resource limits remain deployment configuration; cached engines and media are runtime data. The mpv executable is unchanged.
+
+## GPU workspace lifetime
+
+Two CUDA streams execute inference in parallel. The GPU worker serializes complete segments, including lazy profile construction. Profiles reuse one set of activation and tensor buffers per stream. Each CUDA Graph retains a stable virtual address. On GPUs with CUDA virtual memory management, switching to a smaller shape can return excess physical pages when the difference exceeds 64 MiB. Graphics memory is unmapped after at least five seconds without a render, on the next five-second cleanup tick. A busy render skips cleanup. Warm graph addresses, model weights, pinned staging buffers and CPU plan caches remain available.
+
+The engine allocates storage again on the first interpolated frame. Original frames bypass that storage. Devices without virtual memory management retain fixed CUDA allocations while the corresponding profiles are alive. The optional rife-workspace benchmark checks remapping, release, fallback allocation and output equality. The current engine remains RIFE 4.26 Heavy, full FP32, TF32 disabled.

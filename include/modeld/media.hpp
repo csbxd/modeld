@@ -2,6 +2,7 @@
 #include "modeld/protocol.hpp"
 #include "modeld/rife.hpp"
 #include <functional>
+#include <span>
 namespace modeld {
 struct MediaInfo {
     int width, height;
@@ -23,6 +24,10 @@ struct RenderSettings {
     std::optional<Av1Vbr> av1_vbr;
     std::optional<int> target_fps;
 };
+struct BrowserFragment {
+    std::span<const uint8_t> bytes;
+    double duration_seconds = 0;
+};
 using RifeFactory = std::function<std::shared_ptr<Rife>(int, int)>;
 class MediaStream {
     struct Impl;
@@ -31,7 +36,7 @@ class MediaStream {
   public:
     MediaStream(Input video, std::optional<Input> audio, TrackSelection tracks,
                 RenderSettings settings, RifeFactory factory,
-                std::shared_ptr<std::atomic<bool>> canceled);
+                std::shared_ptr<std::atomic<bool>> canceled, BrowserFragment fragment = {});
     ~MediaStream();
     Json description() const;
     std::vector<uint8_t> initialization() const;

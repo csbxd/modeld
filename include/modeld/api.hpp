@@ -12,7 +12,7 @@ class ApiClient {
         return config_;
     }
     Json request(const std::string &method, const std::string &path, const Json &body = nullptr,
-                 std::stop_token stop = {}) const;
+                 std::stop_token stop = {}, std::string_view fragment = {}) const;
     std::unique_ptr<httplib::Client> connection() const;
 };
 } // namespace modeld

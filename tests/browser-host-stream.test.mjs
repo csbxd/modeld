@@ -65,3 +65,50 @@ test('native transport reuses the media connection and preserves arbitrary chunk
   }
   assert.equal(closes,2);
 });
+
+test('video windows use bounded binary requests and never pass a page address or browser credentials',async()=>{
+  const root = mkdtempSync(join(tmpdir(),'modeld-window-'));
+  const token = join(root,'token'), config = join(root,'client.json');
+  const id = 'b'.repeat(32), base = '/api/v2/sessions/' + id;
+  const manifest = {
+    schema:2, init:base + '/media/init', segment_template:base + '/media/segments/{index}',
+    media:{width:640,height:360,source_fps:30,output_fps:60,duration_seconds:4,segment_seconds:2,segment_count:2,tracks:[]}
+  };
+  const payload = Buffer.alloc(1200001,123);
+  payload.write('ftyp',4);
+  let posts = 0;
+  const server = createServer(async(q,r)=>{
+    if (q.method === 'DELETE') {r.writeHead(204).end();return;}
+    assert.equal(q.method,'POST');
+    assert.equal(q.url,'/api/v2/browser/fragments');
+    assert.equal(q.headers['content-type'],'application/octet-stream');
+    assert.equal(q.headers.cookie,undefined);
+    assert.equal(q.headers.referer,undefined);
+    const meta = JSON.parse(q.headers['x-modeld-fragment']);
+    assert.deepEqual(meta,{duration_seconds:4,video_codec:'h264',qp:17,target_fps:60});
+    const bytes = [];
+    for await (const part of q) bytes.push(part);
+    assert.deepEqual(Buffer.concat(bytes),payload);
+    ++posts;
+    r.writeHead(201).end(JSON.stringify({id,lease_seconds:120,manifest,mime_type:'video/mp4; codecs="avc1.64002A"'}));
+  });
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  writeFileSync(token,'test-in-memory-fragment-only-token-32',{mode:0o600});
+  writeFileSync(config,JSON.stringify({endpoint:'http://127.0.0.1:'+server.address().port,token_file:token}),{mode:0o600});
+  const host = new Native(process.env.MODELD_BROWSER_HOST || './build-browser/modeld-browser-host',config);
+  try {
+    assert.equal((await host.call('fragment_support')).max_bytes,16<<20);
+    for (const data of ['','bad','*'.repeat(60),'='.repeat(64)])
+      await assert.rejects(host.call('fragment',{data,duration_seconds:4}),/fragment/);
+    const created = await host.call('fragment',{data:payload.toString('base64'),duration_seconds:4,video_codec:'h264',
+      qp:17,target_fps:60,video:['https://example.invalid/ignore'],audio:['https://example.invalid/ignore']});
+    assert.equal(created.id,id);
+    await host.call('close',{session:id});
+    assert.equal(posts,1);
+  } finally {
+    const exited = once(host.child,'exit');host.close();await exited;
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    rmSync(root,{recursive:true,force:true});
+  }
+});

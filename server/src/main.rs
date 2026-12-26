@@ -47,6 +47,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         &config.inference.model_file,
         &config.inference.cache_directory,
     )?;
+    let renderer = Arc::downgrade(&backend);
     let address = config.listen;
     let app = api::App::new(config, token, backend);
     let weak = Arc::downgrade(&app);
@@ -56,6 +57,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             interval.tick().await;
             let Some(app) = weak.upgrade() else { break };
             app.sessions.reap();
+            if let Some(backend) = renderer.upgrade() {
+                // Native code skips this tick when an active render owns the GPU.
+                let _ = tokio::task::spawn_blocking(move || {
+                    if let Err(err) = backend.trim_if_idle() {
+                        eprintln!("[modeld] GPU idle cleanup failed: {err}");
+                    }
+                })
+                .await;
+            }
         }
     });
     let listener = tokio::net::TcpListener::bind(address).await?;

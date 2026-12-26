@@ -117,6 +117,15 @@ void protocol() {
                   source_time(millis, ntsc_source, 1.0 / 1000) == ideal,
               "DASH and Matroska retain every 59.94 fps original after double rounding");
     }
+    for (const int first : {90, 270, 215991, 21599910}) {
+        const auto stamp = [&](int frame) { return std::round(frame / ntsc_source * 1000) / 1000; };
+        for (int i = 0; i <= 90; ++i)
+            check(std::abs(fragment_time(stamp(first + i), stamp(first), ntsc_source, .001) -
+                           i / ntsc_source) < 1e-8,
+                  "rounded absolute WebM timestamps must retain original frames across GOPs");
+    }
+    check(std::abs(fragment_time(1.523, 1.502, ntsc_source, .001) - .021) < 1e-8,
+          "off-grid variable frame timing must be preserved");
     fast["media"]["duration_seconds"] = 20.02;
     fast["media"]["segment_count"] = 11;
     fast["media"]["output_rate"] = {{"numerator", 120000}, {"denominator", 1001}};

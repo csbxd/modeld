@@ -19,7 +19,7 @@ const logFile=reportFile+'.mpv.log',log=fs.openSync(logFile,'w',0o600);
 const options=['--no-config','--load-scripts=no','--script='+path.resolve(pluginFile),
     '--input-ipc-server='+socket,'--vo=null','--ao=null','--pause','--keep-open=yes','--idle=yes',
     '--cache=yes','--demuxer-max-bytes=128MiB','--demuxer-max-back-bytes=128MiB','--demuxer-readahead-secs=30',
-    '--start='+(video.startsWith('http')?30:2),'--ytdl-format=bestvideo[height<=1080][fps<60]+bestaudio/best[height<=1080][fps<60]'];
+    '--start='+(video.startsWith('http')?30:2),'--ytdl-format=bestvideo[height<=1080][fps<=60]+bestaudio/best[height<=1080][fps<=60]'];
 if(process.env.MODELD_MPV_TEST_COOKIES)options.push('--ytdl-raw-options=cookies-from-browser='+process.env.MODELD_MPV_TEST_COOKIES);
 const child=spawn('mpv',[...options,video],{env:{...process.env,XDG_CONFIG_HOME:configuration,XDG_STATE_HOME:path.join(root,'state')},stdio:['ignore',log,log]});
 let ipc,input='',sequence=0;const pending=new Map();
@@ -56,9 +56,10 @@ function network(){
     }
     return result;
 }
-const report={version:'2.0.0',headless:true};
+const report={headless:true};
 try{
     report.status_before=status();assert.equal(report.status_before.protocol,2);
+    report.version=report.status_before.version;
     await until(()=>fs.existsSync(socket),'IPC socket');
     ipc=net.connect(socket);await new Promise(resolve=>ipc.once('connect',resolve));
     ipc.on('data',bytes=>{
@@ -71,7 +72,7 @@ try{
     await until(async()=>Boolean(await get('video-params')),'source decoding');
     const originals=await get('track-list'),originalCodec=originals.find(t=>t.type==='video'&&t.selected).codec;
     const sourceName=await get('path'),opened=await get('stream-open-filename'),seekCache=await get('demuxer-seekable-cache');
-    report.source={codec:originalCodec,width:(await get('video-params')).w,height:(await get('video-params')).h};
+    report.source={codec:originalCodec,width:(await get('video-params')).w,height:(await get('video-params')).h,fps:await get('container-fps')};
     await command(['loadfile',video,'append']);
     const entries=async()=>(await get('playlist')).map(({id,filename})=>({id,filename}));
     const playlist=await entries();
@@ -85,7 +86,8 @@ try{
     const params=await get('video-params');
     report.output={width:params.w,height:params.h,fps:await get('container-fps')};
     assert.equal(report.output.width,report.source.width);assert.equal(report.output.height,report.source.height);
-    assert(Math.abs(report.output.fps-60)<0.1);
+    const target=report.source.fps>=59.9?120:60;
+    assert(Math.abs(report.output.fps-target)<0.15);
     report.tracks=(await get('track-list')).map(({type,codec,external,selected})=>({type,codec,external,selected}));
     assert(report.tracks.filter(t=>t.type==='audio'||t.type==='video').every(t=>!t.external));
     const before=network();await sleep(2000);const after=network(),traffic={};

@@ -16,6 +16,7 @@ struct RawSegment {
     data: *const u8,
     length: usize,
     frames: c_int,
+    interpolated: c_int,
     seconds: f64,
     owner: *mut c_void,
 }
@@ -138,6 +139,7 @@ impl Engine for Backend {
         config: &Config,
         cancellation: Arc<Cancellation>,
     ) -> Result<Arc<dyn Stream>> {
+        let expected_fps = request.target_fps.unwrap_or(modeld_protocol::FPS);
         let request = cstring(
             &serde_json::to_string(request)
                 .map_err(|_| ApiError::invalid("Invalid native input"))?,
@@ -167,6 +169,13 @@ impl Engine for Backend {
                 "Invalid native media description",
             )
         })?;
+        if media.output_fps != expected_fps || media.segment_frames(0).is_none() {
+            return Err(ApiError::new(
+                502,
+                "invalid_backend_output",
+                "Unexpected output frame rate",
+            ));
+        }
         let mut header = RawSegment::default();
         if unsafe { modeld_stream_init(guard.0.as_ptr(), &mut header) } != 0 {
             return Err(error());
@@ -211,9 +220,19 @@ impl Stream for NativeStream {
         if unsafe { modeld_stream_render(self.ptr.as_ptr(), index, &mut raw) } != 0 {
             return Err(error());
         }
+        if u32::try_from(raw.frames).ok() != self.media.segment_frames(index)
+            || !(0..=raw.frames).contains(&raw.interpolated)
+        {
+            return Err(ApiError::new(
+                502,
+                "invalid_backend_output",
+                "Segment frame count does not match its timeline",
+            ));
+        }
         Ok(Segment {
-            bytes: raw.bytes(),
+            bytes: raw.bytes().into(),
             frames: raw.frames as u32,
+            interpolated: raw.interpolated as u32,
             render_seconds: raw.seconds,
         })
     }

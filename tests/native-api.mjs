@@ -87,10 +87,11 @@ function packetHash(file){
     return createHash('sha256').update(data.packets.map(p=>p.data_hash).join('\n')).digest('hex');
 }
 function pcm(file){return command('ffmpeg',['-v','error','-i',file,'-map','0:a:0','-f','f32le','-'],null);}
-const report={version:'2.0.0',phase,backend:'real TensorRT-RTX/CUDA/NVENC',cases:[]};
+const report={phase,backend:'real TensorRT-RTX/CUDA/NVENC',cases:[]};
 let session;
 try{
-    assert.equal((await request('/healthz')).body.protocol,2);
+    const health=(await request('/healthz')).body;
+    assert.equal(health.protocol,2);report.version=health.version;
     assert.equal((await request('/v1/models')).status,404);
     if(phase==='probes'){
     const started=performance.now();

@@ -69,9 +69,12 @@ impl Scheduler {
                         let mut progress = s.progress.lock().unwrap();
                         progress.rendering = None;
                         match &result {
-                            Ok(_) => {
+                            Ok(segment) => {
                                 progress.last_completed = Some(job.index);
                                 progress.completed_segments += 1;
+                                progress.output_frames += u64::from(segment.frames);
+                                progress.interpolated_frames += u64::from(segment.interpolated);
+                                progress.render_seconds += segment.render_seconds;
                                 progress.last_error = None;
                                 stats.completed.fetch_add(1, Ordering::Relaxed);
                             }

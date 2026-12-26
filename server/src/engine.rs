@@ -1,11 +1,14 @@
 use crate::{config::Config, error::Result, native::Cancellation};
+use axum::body::Bytes;
 use modeld_protocol::{CreateSession, Media};
 use std::sync::Arc;
 
 #[derive(Debug)]
 pub struct Segment {
-    pub bytes: Vec<u8>,
+    // HTTP responses and cache hits share this immutable allocation.
+    pub bytes: Bytes,
     pub frames: u32,
+    pub interpolated: u32,
     pub render_seconds: f64,
 }
 pub trait Stream: Send + Sync {

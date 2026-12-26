@@ -53,8 +53,8 @@ struct CancelToken {
     std::shared_ptr<std::atomic<bool>> value = std::make_shared<std::atomic<bool>>(false);
 };
 void transfer(std::unique_ptr<modeld::Segment> segment, ModeldSegment *out) {
-    *out = {segment->bytes.data(), segment->bytes.size(), segment->frames, segment->seconds,
-            segment.get()};
+    *out = {segment->bytes.data(), segment->bytes.size(), segment->frames,
+            segment->interpolated, segment->seconds,      segment.get()};
     segment.release();
 }
 } // namespace
@@ -97,12 +97,21 @@ void *modeld_stream_open(void *context, const char *request_json, const char *se
         auto *backend = static_cast<Context *>(context);
         const auto request = modeld::Json::parse(request_json);
         const auto config = modeld::Json::parse(settings_json);
-        modeld::require_keys(request, {"model", "video", "audio", "tracks"});
+        modeld::require_keys(request, {"model", "video", "audio", "tracks", "target_fps"});
         modeld::require_keys(config, {"segment_seconds", "encoder", "qp", "source_timeout_seconds",
                                       "fragmented_mp4", "av1_vbr"});
-        modeld::RenderSettings settings{config.at("segment_seconds"), config.at("qp"),
-                                        config.at("source_timeout_seconds"), config.at("encoder"),
-                                        config.at("fragmented_mp4"), std::nullopt};
+        modeld::RenderSettings settings{config.at("segment_seconds"),
+                                        config.at("qp"),
+                                        config.at("source_timeout_seconds"),
+                                        config.at("encoder"),
+                                        config.at("fragmented_mp4"),
+                                        std::nullopt,
+                                        std::nullopt};
+        if (auto fps = request.find("target_fps"); fps != request.end()) {
+            if (!fps->is_number_integer() || (*fps != 60 && *fps != 120))
+                throw modeld::Error(422, "target_fps must be 60 or 120");
+            settings.target_fps = fps->get<int>();
+        }
         if (auto vbr = config.find("av1_vbr"); vbr != config.end() && !vbr->is_null()) {
             modeld::require_keys(*vbr, {"target_bps", "max_bps"});
             settings.av1_vbr = modeld::Av1Vbr{vbr->at("target_bps"), vbr->at("max_bps")};
@@ -147,7 +156,7 @@ int modeld_stream_init(void *stream, ModeldSegment *out) {
 }
 int modeld_stream_render(void *stream, uint64_t index, ModeldSegment *out) {
     try {
-        if (index > std::numeric_limits<int64_t>::max() / 600)
+        if (index > 604800)
             throw modeld::Error(404, "Segment does not exist");
         transfer(
             std::make_unique<modeld::Segment>(

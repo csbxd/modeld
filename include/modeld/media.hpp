@@ -10,6 +10,7 @@ struct MediaInfo {
 struct Segment {
     std::vector<uint8_t> bytes;
     int frames = 0;
+    int interpolated = 0;
     double seconds = 0;
 };
 struct Av1Vbr {
@@ -20,6 +21,7 @@ struct RenderSettings {
     std::string encoder = "hevc_nvenc";
     bool fragmented_mp4 = false;
     std::optional<Av1Vbr> av1_vbr;
+    std::optional<int> target_fps;
 };
 using RifeFactory = std::function<std::shared_ptr<Rife>(int, int)>;
 class MediaStream {

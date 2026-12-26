@@ -180,6 +180,12 @@ struct MediaProxy::Impl {
                                            {"code", error.code},
                                            {"message", error.what()}});
                 fail(task.entry, error);
+                // A failed request has no successful header to move the
+                // frontier. Let a nearby seek pass the failed prefetch.
+                if (task.index == frontier + 1) {
+                    frontier = std::max(task.index, demand - 1);
+                    condition.notify_all();
+                }
             } else {
                 task.entry->completed = true;
                 task.entry->bytes = bytes->size();
@@ -206,7 +212,11 @@ struct MediaProxy::Impl {
                 throw Error(410, "Stream closed", "session_closed");
             if (index < 0 || index >= manifest.segment_count)
                 throw Error(404, "Segment does not exist");
-            if (demand >= 0 && (index < demand - window || index > demand + window)) {
+            if (demand < 0) {
+                // mpv may first ask for the current playback position. Seed
+                // ordering there so earlier chunks do not block that request.
+                frontier = index - 1;
+            } else if (index < demand - window || index > demand + window) {
                 ++generation;
                 resetting = true;
                 reset = true;

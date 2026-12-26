@@ -33,10 +33,13 @@ Json TrackSelection::json() const {
     return {{"audio", audio}, {"subtitles", subtitles}};
 }
 Json OpenRequest::json() const {
-    return {{"model", model_id},
-            {"video", video.json()},
-            {"audio", audio ? audio->json() : Json(nullptr)},
-            {"tracks", tracks.json()}};
+    Json body = {{"model", model_id},
+                 {"video", video.json()},
+                 {"audio", audio ? audio->json() : Json(nullptr)},
+                 {"tracks", tracks.json()}};
+    if (target_fps)
+        body["target_fps"] = *target_fps;
+    return body;
 }
 Manifest Manifest::parse(const Json &value) {
     require_keys(value, {"schema", "media", "init", "segment_template"});
@@ -45,7 +48,17 @@ Manifest Manifest::parse(const Json &value) {
     Manifest m;
     m.media = value.at("media");
     require_keys(m.media, {"width", "height", "duration_seconds", "source_fps", "output_fps",
-                           "segment_seconds", "segment_count", "tracks"});
+                           "output_rate", "segment_seconds", "segment_count", "tracks"});
+    const auto &fps = m.media.at("output_fps");
+    if (!fps.is_number_integer() || (fps != 60 && fps != 120))
+        throw Error(502, "Unsupported output frame rate");
+    m.rate = {fps.get<int>(), 1};
+    if (const auto rate = m.media.find("output_rate"); rate != m.media.end()) {
+        require_keys(*rate, {"numerator", "denominator"});
+        if (rate->at("numerator") != m.rate.numerator * 1000 || rate->at("denominator") != 1001)
+            throw Error(502, "Invalid fractional output rate");
+        m.rate = {m.rate.numerator * 1000, 1001};
+    }
     m.duration = m.media.at("duration_seconds");
     m.segment_seconds = m.media.at("segment_seconds");
     m.segment_count = m.media.at("segment_count");
@@ -56,9 +69,8 @@ Manifest Manifest::parse(const Json &value) {
         m.init.find_first_of("?#%") != std::string::npos ||
         m.segment_template != m.init.substr(0, m.init.size() - 4) + "segments/{index}" ||
         !std::isfinite(m.duration) || m.duration <= 0 || m.duration > 604800 ||
-        m.segment_seconds < 1 || m.segment_seconds > 10 || m.media.at("output_fps") != 60 ||
-        m.segment_count != static_cast<int64_t>(std::ceil(std::ceil(m.duration * 60) /
-                                                          (m.segment_seconds * 60.0))) ||
+        m.segment_seconds < 1 || m.segment_seconds > 10 ||
+        m.segment_count != m.rate.segments(m.duration, m.segment_seconds) ||
         !m.media.at("tracks").is_array())
         throw Error(502, "Invalid media manifest");
     return m;
@@ -78,8 +90,9 @@ std::string Manifest::edl(const std::string &base) const {
     out << "# mpv EDL v0\n!no_chapters\n!mp4_dash,init=" << quote(base + "/init") << '\n';
     out << std::fixed << std::setprecision(9);
     for (int64_t i = 0; i < segment_count; ++i) {
-        const double begin = i * static_cast<double>(segment_seconds);
-        const double end = std::min(std::ceil(duration * 60) / 60, begin + segment_seconds);
+        const double begin = rate.time(rate.boundary(i, segment_seconds));
+        const double end =
+            rate.time(std::min(rate.frames(duration), rate.boundary(i + 1, segment_seconds)));
         out << quote(base + "/segments/" + std::to_string(i)) << ",length=" << end - begin << '\n';
     }
     return out.str();

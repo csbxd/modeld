@@ -1,8 +1,8 @@
-# modeld 2.0 architecture
+# modeld 2.2 architecture
 
-2.0 has one media output: interpolated video, copied audio and copied subtitles/attachments in Matroska. The HTTP API uses typed JSON manifests and relative media paths. The mpv adapter constructs an EDL timeline with a shared initialization prefix. All A/V belongs to mpv's main demuxer; native cache waiting controls the clock. The adapter never writes the user's pause property.
+The v2 API serves a continuous media timeline. mpv uses Matroska clusters with copied audio, subtitles and attachments. Chrome appends fragmented MP4 and optional AAC-LC to a MediaSource on the site's existing video element. Both clients use the same GPU worker and session lifecycle.
 
-The v1 routes, MPEG-TS output, output mode selection, HLS manifest parsing, old parameter aliases and absent-native-backend production build have been removed. Version history and old validation remain available in Git history. GPU inference remains the verified RIFE/CUDA implementation; orchestration and public contracts are redesigned.
+The mpv adapter constructs an EDL timeline with a shared initialization prefix. All A/V belongs to the main demuxer. Native cache waiting controls the clock and the adapter preserves the user's pause state.
 
 ## Boundaries
 
@@ -16,7 +16,11 @@ The v1 routes, MPEG-TS output, output mode selection, HLS manifest parsing, old 
 | `server/src/native.rs` | Owned FFI handles and conversion to protocol types; production always uses the native backend |
 | `src/native_api.cpp` | C ABI boundary, cancellation tokens and resolution-profile ownership |
 | `src/media.cpp` | HTTP sources, decoding, RIFE/NVENC and original audio/subtitle muxing |
-| `src/rife.cpp`, `src/kernels.cu` | FP32 inference and GPU pixel processing |
+| `src/rife.cpp`, `src/kernels.cu` | FP32 graph construction, runtime cache, GPU upload reuse and pixel processing |
+| `include/modeld/timeline.hpp` | Frame counts, absolute PTS and fractional-rate segment boundaries |
+| `browser/quality.js`, `browser/content.js` | Quality menu, stream preparation, MSE append, seek and recovery |
+| `browser/page.js` | Selected DASH representations and reversible playback adapter |
+| `browser/background.js`, `src/browser_host.cpp` | Document and session lifetime, bounded caching, native messaging and HTTP transport |
 | `src/config.cpp`, `src/api.cpp` | Typed client configuration, transport, IP pinning and API errors |
 | `src/protocol.cpp` | Client contract validation and EDL construction |
 | `src/session.cpp` | Asynchronous opening, RAII closure and a background lease worker |
@@ -39,8 +43,24 @@ The v1 routes, MPEG-TS output, output mode selection, HLS manifest parsing, old 
 - Temporary subtitle files are copied to anonymous descriptors before reload. Descriptor ownership follows the playback snapshot.
 - Additional media models extend the engine/capability boundary. Text generation would have its own request/resource types; it is not represented as a video session.
 
+## Rendering
+
+An explicit request selects a nominal 60 or 120 fps. At 29.97→59.94 and 59.94→119.88 the frame times use the precise 1000/1001 clock. Each boundary is derived from the absolute segment time to avoid accumulated rounding. The source decoder preserves the source PTS and corrects quantization on coarse time bases only when a nominal frame time rounds to the observed timestamp. A video frame after the final available source picture shows that last picture.
+
+Each render uses one bounded decode queue. Its producer advances the source demuxer, decoder, RGB conversion and source-frame pairing. Its consumer enqueues GPU work and submits completed NV12 frames to NVENC in PTS order. The producer joins before audio/subtitle collection and on every failure path. Canceled attempts fence outstanding GPU writes before releasing their target frames. The next retry reopens and seeks the source.
+
+RIFE output at an original timestamp needs only an RGB-to-NV12 conversion. Intermediate samples alternate between two independent contexts, with a completion event for each outstanding output. A small cache tracks source images by ID. Replacing an entry waits for both input packing kernels, allowing the transfer stream to reuse storage while inference continues. CUDA Graph, engine and runtime cache keys distinguish the optimized graph, resolution, precision, hardware and driver version.
+
+The optimized graph is specific to the checked model fingerprint. It evaluates only the coordinates actually consumed by half-pixel linear resampling, splits channel-independent warp operations and drops unused context outputs of the last prediction block. It keeps FP32 and disables TF32. See the [production-path benchmark](../benchmarks/rife/README.md) for a comparison with the original graph.
+
+## Browser handoff
+
+The extension adds two entries to Bilibili's own quality list and leaves native IDs unchanged. Session creation and first-fragment downloads run while the original player can continue playing. The adapter rechecks the media identity before detaching DASH, then restores the current position, rate, volume, mute and pause state. Switching between interpolation rates reuses that adapter. The visible stream retains its own session and can replenish its buffer while a second session prepares the requested rate. At commit, stale GETs are invalidated and the previous lease is closed. A failed preparation keeps the previous stream. On a single-slot service, the player restores DASH before releasing the old slot and opening the new session. Choosing a native quality restores DASH and delegates to Bilibili.
+
+The native host reuses the media HTTP connection and keeps control calls independent. Each binary chunk fits in the native messaging limit and ends on a base64 boundary except for the final chunk. The server cache and HTTP responses share immutable output bytes. Clients distinguish output frames, model-generated frames, render duration, download times, playback buffer and browser-reported drops.
+
 ## Configuration and deployment
 
-Both configuration files reject unknown fields. A deployment migrates the operator's endpoint, credentials, bind address and limits once, then installs matching 2.0 client/server packages. Runtime code does not parse older configuration shapes or negotiate old APIs.
+Both configuration files reject unknown fields. A deployment migrates the operator's endpoint, credentials, bind address and limits once, then installs matching 2.0 client/server packages. Requests without a target keep the original v2 fixed 60 fps timeline. The browser checks target and VBR capabilities before opening a newer profile.
 
 Portage owns programs, SDK/model dependencies, service definitions and examples. Credentials, NetBird addresses and resource limits remain deployment configuration; cached engines and media are runtime data. The mpv executable is unchanged.

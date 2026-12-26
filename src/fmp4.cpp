@@ -49,6 +49,30 @@ std::optional<Box> find_box(Bytes boxes, std::string_view name) {
 }
 } // namespace
 
+std::string fmp4_av1_codec(const std::vector<uint8_t> &initialization) {
+    // The first track of our output is always the encoded video. Read the
+    // actual sequence level selected by NVENC, including maximum level 31.
+    Bytes data(initialization);
+    auto descend = [&](std::string_view name, size_t skip = 0) {
+        if (data.size() < skip)
+            throw Error(502, "Truncated video sample entry");
+        data = data.subspan(skip);
+        const auto box = find_box(data, name);
+        if (!box)
+            throw Error(502, "Missing AV1 initialization box: " + std::string(name));
+        data = box->payload(data);
+    };
+    for (const auto name : {"moov", "trak", "mdia", "minf", "stbl", "stsd"})
+        descend(name);
+    descend("av01", 8);  // FullBox flags and entry count
+    descend("av1C", 78); // VisualSampleEntry
+    if (data.size() < 4 || data[0] != 0x81 || (data[1] >> 5) != 0 || (data[2] & 0x60) != 0)
+        throw Error(502, "Expected AV1 Main profile, 8-bit");
+    const auto level = data[1] & 31;
+    return std::string("av01.0.") + (level < 10 ? "0" : "") + std::to_string(level) +
+           (data[2] & 0x80 ? "H.08" : "M.08");
+}
+
 void write_fmp4_recording_duration(std::vector<uint8_t> &initialization, double seconds) {
     const auto moov = find_box(initialization, "moov");
     if (!moov)

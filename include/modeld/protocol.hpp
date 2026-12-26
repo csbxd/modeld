@@ -1,6 +1,7 @@
 #pragma once
 #include "modeld/core.hpp"
 #include "modeld/limits.hpp"
+#include "modeld/timeline.hpp"
 #include <optional>
 #include <vector>
 namespace modeld {
@@ -21,6 +22,7 @@ struct OpenRequest {
     Input video;
     std::optional<Input> audio;
     TrackSelection tracks;
+    std::optional<int> target_fps;
     Json json() const;
 };
 struct Manifest {
@@ -29,6 +31,7 @@ struct Manifest {
     double duration = 0;
     int segment_seconds = 0;
     int64_t segment_count = 0;
+    FrameRate rate;
     static Manifest parse(const Json &value);
     std::string segment(int64_t index) const;
     std::string edl(const std::string &local_base) const;

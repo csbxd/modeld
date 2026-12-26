@@ -1,5 +1,5 @@
 export const defaults = {
-  autoEnable: false, bufferSeconds: 12, backSeconds: 60, cacheMiB: 256,
+  autoEnable: false, targetFps: 60, bufferSeconds: 12, backSeconds: 60, cacheMiB: 256,
   videoCodec: 'av1', qp: 18, av1TargetBitrateMbps: 12, av1MaxBitrateMbps: 18
 };
 export function preferences(value={}){
@@ -8,6 +8,7 @@ export function preferences(value={}){
   if(Object.hasOwn(value??{},'av1MaxBitrateMbps')&&!Object.hasOwn(value,'av1TargetBitrateMbps')){
     result.av1TargetBitrateMbps=Math.max(1,Math.round(result.av1MaxBitrateMbps*2/3));
   }
+  if(![60,120].includes(result.targetFps))throw Error('请选择 60 或 120 FPS');
   if(!['h264','av1'].includes(result.videoCodec))throw Error('请选择 H.264 或 AV1');
   const ranges = [
     ['bufferSeconds', 4, Number.MAX_SAFE_INTEGER], ['backSeconds', 0, Number.MAX_SAFE_INTEGER],

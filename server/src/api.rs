@@ -18,7 +18,9 @@ use axum::{
     routing::{get, put},
     Json, Router,
 };
-use modeld_protocol::{CreateSession, Input, Lease, SessionCreated, Tracks, MODEL, VERSION};
+use modeld_protocol::{
+    CreateSession, Input, Lease, SessionCreated, Tracks, FPS, MODEL, OUTPUT_FPS, VERSION,
+};
 use serde::Deserialize;
 use std::{
     sync::Arc,
@@ -158,7 +160,8 @@ async fn open_session(
         "{}",
         serde_json::json!({"event":"session.created",
         "elapsed_ms":started.elapsed().as_millis(),"width":response.manifest.media.width,
-        "height":response.manifest.media.height,"source_fps":response.manifest.media.source_fps})
+        "height":response.manifest.media.height,"source_fps":response.manifest.media.source_fps,
+        "output_fps":response.manifest.media.output_fps})
     );
     Ok((StatusCode::CREATED, Json(response)))
 }
@@ -166,6 +169,8 @@ async fn open_session(
 #[serde(deny_unknown_fields)]
 struct BrowserRequest {
     model: String,
+    #[serde(default)]
+    target_fps: Option<u32>,
     video: Input,
     #[serde(default)]
     audio: Option<Input>,
@@ -180,7 +185,8 @@ struct BrowserRequest {
 }
 async fn browser_capabilities() -> Json<serde_json::Value> {
     Json(
-        serde_json::json!({"schema":1,"model":MODEL,"output_fps":60,"container":"fragmented_mp4",
+        serde_json::json!({"schema":1,"model":MODEL,"output_fps":FPS,"output_fps_options":OUTPUT_FPS,
+        "container":"fragmented_mp4",
         "video_codec":"h264","video_codecs":BrowserCodec::ALL,"audio_codec":"aac_lc","precision":"fp32",
         "qp_min":0,"qp_max":H264_MAX_QP,"av1_vbr":{
             "default_target_bitrate_mbps":AV1_DEFAULT_TARGET_MBPS,
@@ -225,6 +231,7 @@ async fn browser_create(
     };
     let source = CreateSession {
         model: request.model,
+        target_fps: request.target_fps,
         video: request.video,
         audio: request.audio,
         tracks: Tracks {
@@ -291,6 +298,7 @@ async fn segment(
         .header("content-type", s.stream.content_type())
         .header("cache-control", "private, max-age=60")
         .header("x-modeld-frames", result.frames.to_string())
+        .header("x-modeld-interpolated", result.interpolated.to_string())
         .header(
             "x-modeld-render-seconds",
             format!("{:.6}", result.render_seconds),

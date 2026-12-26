@@ -5,6 +5,7 @@ pub const API: &str = "/api/v2";
 pub const VERSION: u32 = 2;
 pub const MODEL: &str = "rife-4.26-heavy-fp32";
 pub const FPS: u32 = 60;
+pub const OUTPUT_FPS: [u32; 2] = [FPS, 120];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -80,6 +81,8 @@ impl Default for Tracks {
 #[serde(deny_unknown_fields)]
 pub struct CreateSession {
     pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_fps: Option<u32>,
     pub video: Input,
     #[serde(default)]
     pub audio: Option<Input>,
@@ -90,6 +93,12 @@ impl CreateSession {
     pub fn validate(&self) -> Result<(), String> {
         if self.model != MODEL {
             return Err("Unknown model".into());
+        }
+        if self
+            .target_fps
+            .is_some_and(|fps| !OUTPUT_FPS.contains(&fps))
+        {
+            return Err("target_fps must be 60 or 120".into());
         }
         self.video.validate()?;
         if let Some(audio) = &self.audio {
@@ -126,6 +135,12 @@ pub struct Track {
     pub language: String,
     pub title: String,
 }
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameRate {
+    pub numerator: u32,
+    pub denominator: u32,
+}
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Media {
@@ -134,18 +149,40 @@ pub struct Media {
     pub duration_seconds: f64,
     pub source_fps: f64,
     pub output_fps: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_rate: Option<FrameRate>,
     pub segment_seconds: u32,
     pub segment_count: u64,
     pub tracks: Vec<Track>,
 }
 impl Media {
     pub fn segment_frames(&self, index: u64) -> Option<u32> {
-        let begin = index.checked_mul(self.segment_seconds as u64 * FPS as u64)?;
-        let frames = (self.duration_seconds * FPS as f64).ceil() as u64;
-        if index >= self.segment_count || begin >= frames {
+        if index >= self.segment_count || !OUTPUT_FPS.contains(&self.output_fps) {
             return None;
         }
-        Some((frames - begin).min(self.segment_seconds as u64 * FPS as u64) as u32)
+        let rate = self.output_rate.unwrap_or(FrameRate {
+            numerator: self.output_fps,
+            denominator: 1,
+        });
+        let (num, den) = (u64::from(rate.numerator), u64::from(rate.denominator));
+        if num == 0 || den == 0 {
+            return None;
+        }
+        // The first frame with PTS >= each segment boundary. Round the
+        // absolute time, never the length of a fractional-rate segment.
+        let boundary = |i: u64| {
+            i.checked_mul(u64::from(self.segment_seconds))?
+                .checked_mul(num)
+                .map(|t| t.div_ceil(den))
+        };
+        let begin = boundary(index)?;
+        let end = boundary(index.checked_add(1)?)?;
+        // FFmpeg reports container durations rounded to microseconds.
+        let total = ((self.duration_seconds - 0.5e-6) * num as f64 / den as f64)
+            .ceil()
+            .max(1.0) as u64;
+        let count = end.min(total).checked_sub(begin)?;
+        u32::try_from(count).ok().filter(|n| *n != 0)
     }
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -182,9 +219,9 @@ pub struct Lease {
 pub fn models() -> serde_json::Value {
     serde_json::json!({"models":[{
         "id":MODEL, "task":"frame_interpolation", "precision":"fp32",
-        "tf32":false, "backend":"tensorrt-rtx", "output_fps":FPS,
+        "tf32":false, "backend":"tensorrt-rtx", "output_fps":FPS, "output_fps_options":OUTPUT_FPS,
         "input":{"max_long_side":1920,"max_short_side":1080,"dimension_multiple":2,
-            "min_dimension":32,"max_fps_exclusive":60,"dynamic_range":"sdr","seekable":true},
+            "min_dimension":32,"max_fps":60,"dynamic_range":"sdr","seekable":true},
         "output":{"container":"matroska","audio":"copy","subtitles":"copy"}
     }]})
 }
@@ -238,6 +275,53 @@ mod tests {
         assert!(body.validate().is_err());
     }
     #[test]
+    fn frame_rates_are_explicit_and_backwards_compatible() {
+        let mut body: CreateSession = serde_json::from_value(request()).unwrap();
+        assert!(body.target_fps.is_none());
+        assert!(serde_json::to_value(&body)
+            .unwrap()
+            .get("target_fps")
+            .is_none());
+        for rate in [0, 24, 59, 60, 90, 120, 121, 240, u32::MAX] {
+            body.target_fps = Some(rate);
+            assert_eq!(body.validate().is_ok(), matches!(rate, 60 | 120));
+        }
+    }
+    #[test]
+    fn fractional_segments_preserve_every_frame_over_long_playback() {
+        let mut media = Media {
+            width: 1920,
+            height: 1080,
+            duration_seconds: 20.02,
+            source_fps: 60000. / 1001.,
+            output_fps: 120,
+            output_rate: Some(FrameRate {
+                numerator: 120000,
+                denominator: 1001,
+            }),
+            segment_seconds: 2,
+            segment_count: 11,
+            tracks: vec![],
+        };
+        assert_eq!(media.segment_frames(0), Some(240));
+        assert_eq!(media.segment_frames(4), Some(239));
+        assert_eq!(media.segment_frames(10), Some(2));
+        assert_eq!(media.segment_frames(11), None);
+        media.duration_seconds = 2002.;
+        media.segment_count = 1001;
+        assert_eq!(
+            (0..1001)
+                .map(|i| media.segment_frames(i).unwrap())
+                .sum::<u32>(),
+            240000
+        );
+        media.output_rate = None;
+        media.duration_seconds = 4.01;
+        media.segment_count = 3;
+        assert_eq!(media.segment_frames(2), Some(2));
+        assert_eq!(media.segment_frames(u64::MAX), None);
+    }
+    #[test]
     fn timeline_preserves_fractional_last_frame_and_absolute_paths() {
         let media = Media {
             width: 320,
@@ -245,6 +329,7 @@ mod tests {
             duration_seconds: 4.01,
             source_fps: 30.,
             output_fps: 60,
+            output_rate: None,
             segment_seconds: 2,
             segment_count: 3,
             tracks: vec![],

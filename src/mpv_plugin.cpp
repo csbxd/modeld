@@ -77,6 +77,10 @@ struct Player {
         if (width > 0 && height > 0 && !supported_dimensions(width, height))
             throw Error(422, "支持偶数尺寸，最长边 1920、最短边 1080");
         OpenRequest request;
+        // The old fixed 60 fps output rejected native 60 fps sources. Keep
+        // the default for lower rates and double 59.94/60 fps sources.
+        const double source_fps = video.value("demux-fps", 0.0);
+        request.target_fps = source_fps >= 59.9 ? 120 : 60;
         request.video = input(video, "video", video_source);
         const auto audio = original.track("audio", original.audio);
         request.tracks.audio = !audio.is_null();
@@ -85,6 +89,7 @@ struct Player {
             request.audio = input(audio, "audio", audio_source);
         const auto identity = (video_source ? original.opened : request.video.urls.front()) + "\n" +
                               original.video + "\n" + original.audio + "\n" +
+                              std::to_string(*request.target_fps) + "\n" +
                               (request.audio ? (audio_source ? audio.value("external-filename", "")
                                                              : request.audio->urls.front())
                                              : "embedded");
@@ -148,7 +153,9 @@ struct Player {
             if (phase == Phase::LoadingProcessed) {
                 phase = Phase::Processed;
                 session->paused(mpv.paused());
-                mpv.osd("RIFE 4.26 Heavy FP32 · 60 fps");
+                mpv.osd("RIFE 4.26 Heavy FP32 · " +
+                        std::to_string(session->info.manifest.media.at("output_fps").get<int>()) +
+                        " fps");
             } else {
                 clear(true);
                 mpv.osd("RIFE 已关闭，使用原视频");

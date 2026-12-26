@@ -13,12 +13,15 @@ extern "C" {
 }
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
 #include <cstring>
 #include <deque>
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <mutex>
 #include <sstream>
+#include <thread>
 namespace modeld {
 namespace {
 void avcheck(int value, const char *operation) {
@@ -30,6 +33,58 @@ void avcheck(int value, const char *operation) {
 }
 struct SourceError : Error {
     using Error::Error;
+};
+// The producer alone touches the demuxer, decoder, swscale and source
+// timestamps. The consumer owns the GPU, encoder and muxer. Limit lookahead
+// even during a network stall or a long GOP seek.
+struct Sample {
+    std::shared_ptr<const Image> first, last;
+    float t;
+};
+class DecodeQueue {
+    std::mutex mutex;
+    std::condition_variable_any ready;
+    std::deque<Sample> samples;
+    std::exception_ptr error;
+    std::jthread producer; // joined before any state it references is destroyed
+
+  public:
+    template <typename Read>
+    DecodeQueue(int64_t begin, int64_t end, Read read)
+        : producer([this, begin, end, read](std::stop_token stop) {
+              try {
+                  for (int64_t i = begin; i < end; ++i) {
+                      std::unique_lock lock(mutex);
+                      if (!ready.wait(lock, stop, [&] { return samples.size() < 8; }) ||
+                          stop.stop_requested())
+                          return;
+                      lock.unlock();
+                      auto frame = read(i);
+                      lock.lock();
+                      samples.push_back(std::move(frame));
+                      lock.unlock();
+                      ready.notify_one();
+                  }
+              } catch (...) {
+                  std::lock_guard lock(mutex);
+                  error = std::current_exception();
+                  ready.notify_one();
+              }
+          }) {}
+    Sample pop() {
+        std::unique_lock lock(mutex);
+        ready.wait(lock, [&] { return error || !samples.empty(); });
+        if (error)
+            std::rethrow_exception(error);
+        auto sample = std::move(samples.front());
+        samples.pop_front();
+        lock.unlock();
+        ready.notify_one();
+        return sample;
+    }
+    void join() {
+        producer.join();
+    }
 };
 void sourcecheck(int value, const char *operation) {
     try {
@@ -173,12 +228,17 @@ struct MediaStream::Impl {
     int stream = -1, segment_seconds, qp;
     std::string encoder_name;
     std::optional<Av1Vbr> av1_vbr;
+    bool automatic_av1_level = false;
     std::vector<std::string> sources;
     std::string source_headers;
     size_t source_index = 0;
     AVCodecID source_codec = AV_CODEC_ID_NONE;
     bool source_ready = false;
     MediaInfo info{};
+    int target_fps = 60;
+    bool match_cadence = false;
+    FrameRate rate;
+    double source_cadence = 0, video_offset = 0;
     double origin = 0;
     bool eof = false, flushed = false;
     int64_t next_segment = -1;
@@ -359,7 +419,7 @@ struct MediaStream::Impl {
                     std::all_of(copy_tracks.begin(), copy_tracks.end(), [&](const auto &t) {
                         return t->separate != separate ||
                                t->parameters->codec_type != AVMEDIA_TYPE_AUDIO ||
-                               t->latest_end >= end - 0.0001;
+                               !before_audio_boundary(t->latest_end, end);
                     });
                 if (ready || (separate ? audio_eof : eof))
                     break;
@@ -445,6 +505,10 @@ struct MediaStream::Impl {
         out->time = timestamp == AV_NOPTS_VALUE
                         ? (last ? last->time + 1 / info.source_fps : 0)
                         : timestamp * av_q2d(input->streams[stream]->time_base) - origin;
+        if (source_cadence && timestamp != AV_NOPTS_VALUE) {
+            const double tick = av_q2d(input->streams[stream]->time_base);
+            out->time = video_offset + source_time(out->time - video_offset, source_cadence, tick);
+        }
         sws = sws_getCachedContext(
             sws, info.width, info.height, static_cast<AVPixelFormat>(frame->format), info.width,
             info.height, AV_PIX_FMT_RGB24, SWS_BICUBIC, nullptr, nullptr, nullptr);
@@ -477,6 +541,30 @@ struct MediaStream::Impl {
                         static_cast<size_t>(info.width) * 3);
         return out;
     }
+    Sample sample(int64_t index) {
+        const double time = rate.time(index);
+        while (last && last->time < time - 1e-8) {
+            first = last;
+            last = read_frame();
+        }
+        auto b = last ? last : first;
+        const double interval = b->time - first->time;
+        const float t =
+            interval > 1e-8
+                ? static_cast<float>(std::clamp((time - first->time) / interval, 0.0, 1.0))
+                : 0;
+        return {first, b, t};
+    }
+    void prime_frames() {
+        // EOF and missing PTS must be interpreted relative to the newly
+        // decoded picture, even when a seek leaves only one source frame.
+        last.reset();
+        first = read_frame();
+        if (!first)
+            throw SourceError(502, "Source contains no video frames at the requested position");
+        last = first;
+        last = read_frame();
+    }
     void seek(double time) {
         auto *video = input->streams[stream];
         auto target =
@@ -497,10 +585,7 @@ struct MediaStream::Impl {
         }
         eof = false;
         flushed = false;
-        first = read_frame();
-        last = read_frame();
-        if (!first)
-            throw SourceError(502, "Source seek produced no video frames");
+        prime_frames();
     }
     void open_source(bool initialize) {
         check();
@@ -553,10 +638,13 @@ struct MediaStream::Impl {
                             "; even sizes from 32x32 up to 1920x1080 or 1080x1920 are supported");
         if (!std::isfinite(duration) || duration <= 0 || duration > 604800)
             throw Error(422, "A seekable video with a known duration is required");
-        if (!std::isfinite(fps) || fps <= 0 || fps >= 60)
-            throw Error(422, "Source frame rate must be below 60 fps");
+        if (!std::isfinite(fps) || fps <= 0 || fps > 60.0)
+            throw Error(422, "支持最高 60 FPS 且能识别帧率的片源");
+        if (fps >= target_fps)
+            throw Error(422, "60 FPS 片源请选择插帧 120 FPS");
         if (initialize) {
             info = {p->width, p->height, duration, fps};
+            rate = match_cadence ? output_rate(target_fps, fps) : FrameRate{target_fps, 1};
             source_codec = p->codec_id;
         } else if (p->width != info.width || p->height != info.height ||
                    p->codec_id != source_codec || std::abs(fps - info.source_fps) > 0.01 ||
@@ -568,6 +656,17 @@ struct MediaStream::Impl {
                  : video->start_time != AV_NOPTS_VALUE
                      ? video->start_time * av_q2d(video->time_base)
                      : 0;
+        const double nominal = canonical_fps(fps);
+        source_cadence =
+            match_cadence && consistent_rate(nominal, av_q2d(video->avg_frame_rate), duration)
+                ? nominal
+                : 0;
+        // Preserve real delays between the audio and video start times.
+        video_offset = video->start_time != AV_NOPTS_VALUE
+                           ? video->start_time * av_q2d(video->time_base) - origin
+                           : 0;
+        if (std::abs(video_offset) <= 0.5e-6)
+            video_offset = 0;
         configure_passthrough();
         // Native AV1 can be hardware-only; swscale requires software frames.
         const auto *codec = p->codec_id == AV_CODEC_ID_AV1
@@ -583,10 +682,7 @@ struct MediaStream::Impl {
         sourcecheck(avcodec_parameters_to_context(decoder, p), "Configure source decoder");
         decoder->thread_count = 4;
         sourcecheck(avcodec_open2(decoder, codec, nullptr), "Open source decoder");
-        first = read_frame();
-        last = read_frame();
-        if (!first)
-            throw SourceError(502, "Source contains no video frames");
+        prime_frames();
         source_ready = true;
         std::cerr << "[modeld] Source decoder: " << codec->name << "; source " << source_index + 1
                   << '/' << sources.size() << '\n';
@@ -623,9 +719,9 @@ struct MediaStream::Impl {
         encoder->width = info.width;
         encoder->height = info.height;
         encoder->pix_fmt = AV_PIX_FMT_CUDA;
-        encoder->time_base = {1, 60};
-        encoder->framerate = {60, 1};
-        encoder->gop_size = 60 * segment_seconds;
+        encoder->time_base = {rate.denominator, rate.numerator};
+        encoder->framerate = av_inv_q(encoder->time_base);
+        encoder->gop_size = target_fps * segment_seconds;
         encoder->max_b_frames = 0;
         encoder->thread_count = 1;
         encoder->hw_frames_ctx = av_buffer_ref(frames);
@@ -655,15 +751,23 @@ struct MediaStream::Impl {
         av_dict_set(&options, "rc-lookahead", "0", 0);
         if (fragmented_mp4 && codec->id == AV_CODEC_ID_H264) {
             av_dict_set(&options, "profile", "high", 0);
-            av_dict_set(&options, "level", "4.2", 0);
+            av_dict_set(&options, "level", target_fps == 120 ? "5.1" : "4.2", 0);
         }
         if (fragmented_mp4 && codec->id == AV_CODEC_ID_AV1) {
-            // NV12 selects Main profile, 8-bit. Keep the level stable when seeking.
-            av_dict_set(&options, "level", "4.1", 0);
+            av_dict_set(&options, "level",
+                        automatic_av1_level ? "auto" : (target_fps == 120 ? "5.0" : "4.1"), 0);
             av_dict_set_int(&options, "tier", 0, 0);
         }
         int r = avcodec_open2(encoder, codec, &options);
         av_dict_free(&options);
+        // NVENC can reject a fixed level at low resolutions and high bitrates
+        // (e.g. 640x360p60 at 18 Mbps). Keep the exact requested VBR settings,
+        // retry once without a level restriction, and report the actual av1C.
+        if (r == AVERROR(EINVAL) && av1_vbr && !automatic_av1_level) {
+            automatic_av1_level = true;
+            prepare_encoder();
+            return;
+        }
         avcheck(r, "Open NVENC encoder");
     }
     void mux_header(Mux &mux) {
@@ -740,9 +844,12 @@ struct MediaStream::Impl {
                 const int64_t timestamp = source->pts != AV_NOPTS_VALUE ? source->pts : source->dts;
                 const double start = timestamp * av_q2d(track.time_base) - track.origin;
                 const double finish = start + source->duration * av_q2d(track.time_base);
-                if (start >= end || (track.parameters->codec_type == AVMEDIA_TYPE_AUDIO
-                                         ? (begin > 0 && start < begin - 0.0001)
-                                         : (source->duration > 0 && finish <= begin)))
+                const bool outside =
+                    track.parameters->codec_type == AVMEDIA_TYPE_AUDIO
+                        ? !before_audio_boundary(start, end) ||
+                              (begin > 0 && before_audio_boundary(start, begin))
+                        : start >= end || (source->duration > 0 && finish <= begin);
+                if (outside)
                     continue;
                 Packet packet;
                 avcheck(av_packet_ref(packet.p, source.get()), "Reference copied source packet");
@@ -760,7 +867,7 @@ struct MediaStream::Impl {
                 const auto ts = p->pts != AV_NOPTS_VALUE ? p->pts : p->dts;
                 const double start = ts * av_q2d(track.time_base) - track.origin;
                 return track.parameters->codec_type == AVMEDIA_TYPE_AUDIO
-                           ? start < end
+                           ? before_audio_boundary(start, end)
                            : p->duration > 0 &&
                                  start + p->duration * av_q2d(track.time_base) <= begin;
             });
@@ -775,6 +882,10 @@ MediaStream::MediaStream(Input video, std::optional<Input> audio, TrackSelection
                                   settings.source_timeout_seconds)) {
     auto &v = *impl;
     v.fragmented_mp4 = settings.fragmented_mp4;
+    v.target_fps = settings.target_fps.value_or(60);
+    v.match_cadence = settings.target_fps.has_value();
+    if (!supported_fps(v.target_fps))
+        throw Error(422, "target_fps must be 60 or 120");
     v.av1_vbr = settings.av1_vbr;
     if ((settings.encoder == "av1_nvenc") != v.av1_vbr.has_value() ||
         (v.av1_vbr && (v.av1_vbr->target_bps <= 0 || v.av1_vbr->max_bps <= 1 ||
@@ -853,16 +964,18 @@ Json MediaStream::description() const {
                           {"language", language ? language->value : ""},
                           {"title", title ? title->value : ""}});
     }
-    const auto frames = static_cast<int64_t>(std::ceil(v.info.duration * 60));
-    const int64_t per_segment = v.segment_seconds * 60;
-    return {{"width", v.info.width},
-            {"height", v.info.height},
-            {"duration_seconds", v.info.duration},
-            {"source_fps", v.info.source_fps},
-            {"output_fps", 60},
-            {"segment_seconds", v.segment_seconds},
-            {"segment_count", (frames + per_segment - 1) / per_segment},
-            {"tracks", tracks}};
+    Json description = {{"width", v.info.width},
+                        {"height", v.info.height},
+                        {"duration_seconds", v.info.duration},
+                        {"source_fps", v.info.source_fps},
+                        {"output_fps", v.target_fps},
+                        {"segment_seconds", v.segment_seconds},
+                        {"segment_count", v.rate.segments(v.info.duration, v.segment_seconds)},
+                        {"tracks", tracks}};
+    if (v.rate.denominator != 1)
+        description["output_rate"] = {{"numerator", v.rate.numerator},
+                                      {"denominator", v.rate.denominator}};
+    return description;
 }
 std::vector<uint8_t> MediaStream::initialization() const {
     return impl->init_header;
@@ -870,7 +983,10 @@ std::vector<uint8_t> MediaStream::initialization() const {
 std::string MediaStream::content_type() const {
     if (!impl->fragmented_mp4)
         return "video/x-matroska";
-    const char *video_codec = impl->encoder_name == "av1_nvenc" ? "av01.0.09M.08" : "avc1.64002A";
+    const bool high_rate = impl->target_fps == 120;
+    const std::string video_codec = impl->encoder_name == "av1_nvenc"
+                                        ? fmp4_av1_codec(impl->init_header)
+                                        : (high_rate ? "avc1.640033" : "avc1.64002A");
     return std::string("video/mp4; codecs=\"") + video_codec +
            (impl->copy_tracks.empty() ? "" : ",mp4a.40.2") + "\"";
 }
@@ -892,17 +1008,16 @@ Segment MediaStream::render(int64_t sequence) {
         }
     } reset{v};
     v.check();
-    int64_t begin = sequence * 60 * v.segment_seconds,
-            total = static_cast<int64_t>(std::ceil(v.info.duration * 60)),
-            end = std::min(begin + 60 * v.segment_seconds, total);
-    if (sequence < 0 || begin >= total)
+    if (sequence < 0 || sequence >= v.rate.segments(v.info.duration, v.segment_seconds))
         throw Error(404, "Segment does not exist");
+    const int64_t begin = v.rate.boundary(sequence, v.segment_seconds);
+    const int64_t end =
+        std::min(v.rate.boundary(sequence + 1, v.segment_seconds), v.rate.frames(v.info.duration));
     auto render_once = [&]() -> Segment {
         if (!v.source_ready)
             v.open_source(false);
-        if (v.next_segment != sequence) {
-            if (sequence != 0 || v.next_segment != -1)
-                v.seek(begin / 60.0);
+        if (v.next_segment != sequence && (sequence != 0 || v.next_segment != -1)) {
+            v.seek(v.rate.time(begin));
             v.prepare_encoder();
         }
         Mux mux;
@@ -930,7 +1045,7 @@ Segment MediaStream::render(int64_t sequence) {
                 }
             }
         } fence{pending, v.rife};
-        int packets = 0;
+        int packets = 0, interpolated = 0;
         auto finish = [&] {
             auto p = std::move(pending.front());
             pending.pop_front();
@@ -948,21 +1063,14 @@ Segment MediaStream::render(int64_t sequence) {
                 packets++;
             }
         };
+        DecodeQueue decoded(begin, end, [&](int64_t index) { return v.sample(index); });
         for (int64_t index = begin; index < end; index++) {
             v.check();
-            if (pending.size() == 2)
+            if (pending.size() == Rife::queue_depth)
                 finish();
-            double time = index / 60.0;
-            while (v.last && v.last->time < time - 1e-8) {
-                v.first = v.last;
-                v.last = v.read_frame();
-            }
-            auto last = v.last ? v.last : v.first;
-            double interval = last->time - v.first->time;
-            float t =
-                interval > 1e-8
-                    ? static_cast<float>(std::clamp((time - v.first->time) / interval, 0.0, 1.0))
-                    : 0;
+            const auto sample = decoded.pop();
+            if (sample.t > 1e-6f && sample.t < 1.0f - 1e-6f)
+                ++interpolated;
             auto frame = new_frame();
             avcheck(av_hwframe_get_buffer(v.frames, frame.get(), 0), "Allocate output GPU frame");
             frame->pts = index;
@@ -973,14 +1081,15 @@ Segment MediaStream::render(int64_t sequence) {
             frame->colorspace = AVCOL_SPC_BT709;
             if (index == begin)
                 frame->pict_type = AV_PICTURE_TYPE_I;
-            int slot = static_cast<int>((index - begin) % 2);
-            v.rife->enqueue(slot, *v.first, *last, t, frame->data[0], frame->data[1],
-                            frame->linesize[0], frame->linesize[1]);
+            int slot = static_cast<int>((index - begin) % Rife::queue_depth);
+            v.rife->enqueue(slot, *sample.first, *sample.last, sample.t, frame->data[0],
+                            frame->data[1], frame->linesize[0], frame->linesize[1]);
             pending.push_back({std::move(frame), slot});
         }
         while (!pending.empty())
             finish();
-        v.mux_passthrough(mux, begin / 60.0, end / 60.0);
+        decoded.join();
+        v.mux_passthrough(mux, v.rate.time(begin), v.rate.time(end));
         if (packets != end - begin)
             throw Error(500, "NVENC output was delayed; zero-latency configuration is required");
         avcheck(av_write_trailer(mux.format), "Finish segment");
@@ -988,7 +1097,7 @@ Segment MediaStream::render(int64_t sequence) {
         if (v.fragmented_mp4)
             mux.absolute_decode_times();
         v.next_segment = sequence + 1;
-        return {std::move(mux.bytes), static_cast<int>(end - begin),
+        return {std::move(mux.bytes), static_cast<int>(end - begin), interpolated,
                 std::chrono::duration<double>(Clock::now() - started).count()};
     };
     for (int attempt = 0;; ++attempt) {

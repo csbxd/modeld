@@ -4,54 +4,11 @@ import {setImmediate} from 'node:timers/promises';
 import {test} from 'node:test';
 import vm from 'node:vm';
 
-function playback({toolbarHeight = 35, bufferSeconds = 12, backSeconds = 60, mediaDuration = 6} = {}) {
+function playback({bufferSeconds = 12, backSeconds = 60, mediaDuration = 6, metadata = {}} = {}) {
   const requests = [], intervals = new Map();
-  const attributes = new Set();
-  const state = {fullscreen: false, ranges: [], ends: 0, reopens: 0, bottom: 600, opens: 0, restores: 0};
-  function style() {
-    const values = new Map(), priorities = new Map();
-    return {
-      getPropertyValue: name => values.get(name) || '',
-      getPropertyPriority: name => priorities.get(name) || '',
-      setProperty(name, value, priority = '') {
-        const serialized = value.endsWith('px') ? String(Number(parseFloat(value).toPrecision(6))) + 'px' : value;
-        values.set(name, serialized); priorities.set(name, priority);
-      },
-      removeProperty(name) {values.delete(name); priorities.delete(name);}
-    };
-  }
-  function node() {
-    return Object.assign(new EventTarget(), {
-      dataset: {},
-      style: style(),
-      getBoundingClientRect: () => ({height: toolbarHeight}),
-      remove() {this.parentElement = null;},
-      classList: {toggle() {}},
-      toggleAttribute(name, enabled) { enabled ? attributes.add(name) : attributes.delete(name); },
-      closest() { return null; }
-    });
-  }
-  const root = node(), toggle = node(), label = node(), settings = node();
-  root.attachShadow = () => ({
-    set innerHTML(value) {},
-    querySelector: selector => ({'#toggle': toggle, '#state': label, '#settings': settings})[selector]
-  });
-  const controls = {prepend(element) {element.parentElement = controls;}};
-  const nativeSibling = {};
-  const wrapper = Object.assign(node(), {
-    nextElementSibling: nativeSibling,
-    getBoundingClientRect: () => ({left: 10, bottom: state.bottom})
-  });
-  const container = {
-    closest(selector) {
-      if (selector === '#bilibili-player') return container;
-      if (selector === '#playerWrap,.player-wrap') return wrapper;
-      return state.fullscreen ? container : null;
-    },
-    querySelector: () => controls
-  };
-  const video = Object.assign(node(), {
-    currentTime: 0, paused: true, isConnected: true,
+  const state = {ranges: [], ends: 0, reopens: 0, opens: 0, restores: 0, takeovers: 0, targets: [], revoked: [], calls: []};
+  const video = Object.assign(new EventTarget(), {
+    currentTime: 0, paused: true, isConnected: true, playbackRate: 1,
     buffered: {
       get length() {return state.ranges.length;},
       start: index => state.ranges[index][0],
@@ -70,7 +27,19 @@ function playback({toolbarHeight = 35, bufferSeconds = 12, backSeconds = 60, med
           state.source.readyState = 'open';
           buffer.updating = true;
           queueMicrotask(() => {
-            if (data[0]) state.ranges = [[0, Math.max(data[0] * 2, state.ranges.at(-1)?.[1] || 0)]];
+            if (data[0]) {
+              const boundary = i => metadata.output_rate
+                ? Math.ceil(i * 2 * metadata.output_rate.numerator / metadata.output_rate.denominator)
+                  * metadata.output_rate.denominator / metadata.output_rate.numerator
+                : i * 2;
+              const ranges = [...state.ranges, [boundary(data[0] - 1), Math.min(mediaDuration, boundary(data[0]))]];
+              state.ranges = [];
+              for (const range of ranges.sort((a, b) => a[0] - b[0])) {
+                const last = state.ranges.at(-1);
+                if (last && last[1] >= range[0]) last[1] = Math.max(last[1], range[1]);
+                else state.ranges.push(range);
+              }
+            }
             buffer.updating = false;
             buffer.dispatchEvent(new Event('updateend'));
           });
@@ -90,34 +59,48 @@ function playback({toolbarHeight = 35, bufferSeconds = 12, backSeconds = 60, med
       state.ends++;
     }
   }
-  const body = {append(element) {element.parentElement = body;}};
   const document = Object.assign(new EventTarget(), {
-    body,
-    createElement: () => root,
-    querySelector: selector => selector.includes('video') ? video : state.missing ? null : container
+    querySelector: selector => selector.includes('video') ? video : null
   });
   const preferences = {bufferSeconds, backSeconds};
   const reply = value => ({ok: true, value});
   const chrome = {runtime: {
-    onMessage: {addListener() {}},
+    onMessage: {addListener(fn) {state.message = fn;}},
     async sendMessage(message) {
+      state.calls.push(message);
       switch (message.type) {
+        case 'preferences.get': return reply({targetFps: state.defaultFps ?? 60});
         case 'config.get': return reply({preferences, service: {configured: true}});
         case 'session.open':
           state.opens++;
+          state.targets.push(message.targetFps);
+          if (message.replace && state.full) return {ok:false, code:'session_limit', error:'All slots occupied'};
+          await state.holdOpen;
           return reply({preferences, created: {
-            mime_type: 'video/mp4', manifest: {media: {duration_seconds: mediaDuration, segment_seconds: 2, segment_count: Math.ceil(mediaDuration / 2)}}
+            id:'session' + state.opens,
+            mime_type: 'video/mp4', manifest: {media: {...metadata, output_fps: state.actualFps ?? message.targetFps, duration_seconds: mediaDuration, segment_seconds: 2, segment_count: Math.ceil(mediaDuration / 2)}}
           }});
+        case 'session.commit': await state.holdCommit; return reply(null);
         case 'session.stop': await state.holdClose; return reply(null);
         case 'session.pause': return state.failLease ? {ok: false, error: 'Temporary lease failure'} : reply(null);
         case 'page.restore': state.restores++; return reply(null);
         case 'page.takeover':
+          state.takeovers++;
+          await state.holdSwitch;
           state.ranges = [];
           queueMicrotask(() => {state.source.readyState = 'open'; state.source.dispatchEvent(new Event('sourceopen'));});
-          return reply({position: 0, paused: true});
+          return reply({position: video.currentTime, paused: video.paused});
         case 'media.init': return reply({base64: 'AA=='});
         case 'media.segment':
           requests.push(message.index);
+          if (message.session === 'session2') await state.pendingSegment;
+          if (message.session === 'session1' && message.index === 4 && state.holdOld) {
+            await state.holdOld;
+            return {ok:false, error:'Media connection closed'};
+          }
+          await state.holdMedia;
+          state.onSegment?.(message.index);
+          if (state.failSegment === message.index) return {ok: false, error: 'Segment failed'};
           return reply({base64: Buffer.from([message.index + 1]).toString('base64')});
         default: return reply(null);
       }
@@ -127,29 +110,30 @@ function playback({toolbarHeight = 35, bufferSeconds = 12, backSeconds = 60, med
   const context = {
     chrome, document, MediaSource, Uint8Array, atob, Event, queueMicrotask,
     location: {pathname: '/video/test', search: ''}, URLSearchParams,
-    URL: {createObjectURL: () => 'blob:test', revokeObjectURL() {}},
+    URL: {createObjectURL: () => 'blob:test' + state.opens, revokeObjectURL(url) {state.revoked.push(url);}},
     window,
-    MutationObserver: class {observe() {} disconnect() {}},
-    ResizeObserver: class {observe() {} unobserve() {}},
-    getComputedStyle: element => ({marginBottom: element.style.getPropertyValue('margin-bottom') || '0px'}),
-    scrollX: 0, scrollY: 0,
-    requestAnimationFrame: callback => {queueMicrotask(callback); return 1;},
+    setTimeout, clearTimeout, Date: {now: () => state.clock ?? Date.now()},
+    modeldQualityMenu(select, restore) {
+      state.select = select;
+      state.restoreNative = restore;
+      return {update(value) { Object.assign(state, value); }, mount() {}};
+    },
     setInterval: (callback, ms) => {intervals.set(ms, callback); return ms;},
     clearInterval: ms => intervals.delete(ms)
   };
   vm.runInNewContext(fs.readFileSync(new URL('../browser/content.js', import.meta.url), 'utf8'), context);
   const flush = async () => {for (let n = 0; n < 12; n++) await setImmediate();};
-  return {state, root, toggle, video, requests, intervals, attributes, wrapper, nativeSibling, body, controls, window, flush};
+  return {state, video, requests, intervals, window, flush, location: context.location};
 }
 
 test('the final appended segment ends the stream and backward seeks can reopen it', async () => {
   const p = playback();
-  p.toggle.dispatchEvent(new Event('click'));
+  p.state.select(60);
   await p.flush();
   assert.deepEqual(p.requests, [0, 1, 2]);
   assert.equal(p.state.ends, 1);
   assert.equal(p.state.source.readyState, 'ended');
-  assert.equal(p.root.dataset.state, 'on');
+  assert.equal(p.state.phase, 'on');
 
   // Simulate seeking into an evicted range after the video has reached its end.
   p.state.ranges = [[4, 6]];
@@ -167,87 +151,39 @@ test('the final appended segment ends the stream and backward seeks can reopen i
   assert.equal(p.state.ends, 2);
 });
 
-test('controls move below the normal player and into the fullscreen control bar', () => {
-  const p = playback();
-  assert.equal(p.root.parentElement, p.body);
-  assert.equal(p.wrapper.nextElementSibling, p.nativeSibling);
-  assert.equal(p.wrapper.style.getPropertyValue('margin-bottom'), '35px');
-  assert.equal(p.root.style.top, '600px');
-  assert.equal(p.attributes.has('data-controls'), false);
-  p.state.fullscreen = true;
-  p.intervals.get(1000)();
-  assert.equal(p.root.parentElement, p.controls);
-  assert.equal(p.attributes.has('data-controls'), true);
-  assert.equal(p.wrapper.style.getPropertyValue('margin-bottom'), '');
-  p.state.fullscreen = false;
-  p.intervals.get(1000)();
-  assert.equal(p.root.parentElement, p.body);
-  assert.equal(p.wrapper.nextElementSibling, p.nativeSibling);
-  assert.equal(p.attributes.has('data-controls'), false);
-});
-
-test('layout preserves changes made by the page and releases its spacing when the player disappears', () => {
-  const p = playback();
-  p.wrapper.style.setProperty('margin-bottom', '12px', 'important');
-  p.intervals.get(1000)();
-  assert.equal(p.wrapper.style.getPropertyValue('margin-bottom'), '47px');
-  p.state.missing = true;
-  p.intervals.get(1000)();
-  assert.equal(p.wrapper.style.getPropertyValue('margin-bottom'), '12px');
-  assert.equal(p.wrapper.style.getPropertyPriority('margin-bottom'), 'important');
-  assert.equal(p.root.parentElement, null);
-  assert.equal(p.wrapper.nextElementSibling, p.nativeSibling);
-});
-
-test('browser CSS rounding does not accumulate extra spacing across layout updates', () => {
-  const p = playback({toolbarHeight: 34.796875});
-  for (let n = 0; n < 10; n++) p.intervals.get(1000)();
-  assert.equal(p.wrapper.style.getPropertyValue('margin-bottom'), '34.7969px');
-});
-
-test('controls follow the sticky player while the page scrolls', async () => {
-  const p = playback();
-  p.state.bottom = 900;
-  p.window.dispatchEvent(new Event('scroll'));
-  await p.flush();
-  assert.equal(p.root.style.top, '900px');
-});
-
 test('restoring the original player proceeds while remote cleanup waits and repeated toggles are serialized', async () => {
   const p = playback();
-  p.toggle.dispatchEvent(new Event('click'));
+  p.state.select(60);
   await p.flush();
   let finishClose;
   p.state.holdClose = new Promise(resolve => {finishClose = resolve;});
-  p.toggle.dispatchEvent(new Event('click'));
+  p.state.select(60);
   await p.flush();
   assert.equal(p.state.restores, 1);
-  assert.equal(p.root.dataset.state, 'closing');
-  assert.equal(p.toggle.disabled, true);
-  p.toggle.dispatchEvent(new Event('click'));
+  assert.equal(p.state.phase, 'closing');
+  p.state.select(60);
   await p.flush();
   assert.equal(p.state.opens, 1);
   finishClose();
   await p.flush();
-  assert.equal(p.root.dataset.state, 'off');
-  assert.equal(p.toggle.disabled, false);
+  assert.equal(p.state.phase, 'off');
 });
 
 test('a temporary lease update failure keeps a playable media session active', async () => {
   const p = playback();
   p.state.failLease = true;
-  p.toggle.dispatchEvent(new Event('click'));
+  p.state.select(60);
   await p.flush();
-  assert.equal(p.root.dataset.state, 'on');
+  assert.equal(p.state.phase, 'on');
   assert.equal(p.state.restores, 0);
 });
 
 test('a full browser media buffer waits for room and retries without restoring the original source', async () => {
   const p = playback({bufferSeconds: 86400, backSeconds: 86400});
   p.state.quotaIndex = 2;
-  p.toggle.dispatchEvent(new Event('click'));
+  p.state.select(60);
   await p.flush();
-  assert.equal(p.root.dataset.state, 'on');
+  assert.equal(p.state.phase, 'on');
   assert.equal(p.state.restores, 0);
   assert.deepEqual(p.requests, [0, 1, 2]);
   p.state.quotaIndex = undefined;
@@ -259,7 +195,7 @@ test('a full browser media buffer waits for room and retries without restoring t
 
 test('automatically evicted future segments are fetched again without a seek', async () => {
   const p = playback();
-  p.toggle.dispatchEvent(new Event('click'));
+  p.state.select(60);
   await p.flush();
   p.state.ranges = [[0, 4]];
   p.video.currentTime = 3;
@@ -271,7 +207,7 @@ test('automatically evicted future segments are fetched again without a seek', a
 
 test('an evicted tail is appended again before signalling end of stream', async () => {
   const p = playback({bufferSeconds: 86400, mediaDuration: 10});
-  p.toggle.dispatchEvent(new Event('click'));
+  p.state.select(60);
   await p.flush();
   await p.intervals.get(300)();
   await p.flush();
@@ -286,4 +222,484 @@ test('an evicted tail is appended again before signalling end of stream', async 
   await p.flush();
   assert.equal(p.state.source.readyState, 'ended');
   assert.equal(p.state.ends, 2);
+});
+
+test('the original source keeps playing throughout remote preparation, with a current handoff time', async () => {
+  const p = playback({mediaDuration: 40});
+  p.video.currentTime = 10.1;
+  p.video.paused = false;
+  p.video.playbackRate = 2;
+  let ready;
+  p.state.holdMedia = new Promise(resolve => {ready = resolve;});
+  p.state.select(120);
+  await p.flush();
+  assert.deepEqual(p.requests, [5]);
+  assert.equal(p.state.phase, 'opening');
+  assert.equal(p.state.takeovers, 0);
+  assert.equal(p.video.paused, false);
+  p.video.currentTime = 12.2;
+  ready();
+  await p.flush();
+  assert.equal(p.state.phase, 'on');
+  assert.deepEqual(p.requests.slice(0, 2), [5, 6]);
+  assert.equal(p.state.fps, 120);
+  assert.equal(p.video.currentTime, 12.2);
+  assert.equal(p.video.playbackRate, 2);
+  assert.equal(p.video.paused, false);
+});
+
+test('a preparation failure and a canceled preparation never detach DASH', async () => {
+  const p = playback();
+  p.state.failSegment = 0;
+  await p.state.select(120);
+  assert.equal(p.state.phase, 'off');
+  assert.match(p.state.error, /Segment failed/);
+  assert.equal(p.state.takeovers, 0);
+  assert.equal(p.state.restores, 0);
+
+  let finish;
+  p.state.failSegment = undefined;
+  p.state.holdMedia = new Promise(resolve => {finish = resolve;});
+  p.state.select(60);
+  await p.flush();
+  await p.state.select(60);
+  finish();
+  await p.flush();
+  assert.equal(p.state.phase, 'off');
+  assert.equal(p.state.takeovers, 0);
+  assert.equal(p.state.restores, 0);
+  assert.deepEqual(p.state.revoked, ['blob:test1', 'blob:test2']);
+});
+
+test('a 120 FPS request can never silently start 60 FPS output', async () => {
+  const p = playback();
+  p.state.actualFps = 60;
+  await p.state.select(120);
+  assert.equal(p.state.phase, 'off');
+  assert.match(p.state.error, /帧率/);
+  assert.equal(p.state.takeovers, 0);
+  assert.deepEqual(p.requests, []);
+});
+
+test('selecting another interpolated quality keeps the same player until native selection', async () => {
+  const p = playback();
+  await p.state.select(60);
+  await p.state.select(120);
+  assert.equal(p.state.restores, 0);
+  assert.equal(p.state.takeovers, 2);
+  assert.deepEqual(p.state.targets, [60, 120]);
+  assert.deepEqual(p.state.revoked, ['blob:test1']);
+  let resumed = 0;
+  await p.state.restoreNative(() => {
+    assert.equal(p.state.restores, 1);
+    assert.equal(p.state.phase, 'closing');
+    resumed++;
+  });
+  assert.equal(resumed, 1);
+  assert.deepEqual(p.state.revoked, ['blob:test1', 'blob:test2']);
+});
+
+test('cancellation waits for an in-flight takeover before restoring the original', async () => {
+  const p = playback();
+  let finish;
+  p.state.holdSwitch = new Promise(resolve => {finish = resolve;});
+  p.state.select(60);
+  await p.flush();
+  assert.equal(p.state.takeovers, 1);
+  p.state.select(60);
+  await p.flush();
+  assert.equal(p.state.restores, 0);
+  finish();
+  await p.flush();
+  assert.equal(p.state.restores, 1);
+  assert.equal(p.state.phase, 'off');
+});
+
+test('SPA navigation during preparation discards the stale session and leaves the new video untouched', async () => {
+  const p = playback();
+  let finish;
+  p.state.holdOpen = new Promise(resolve => {finish = resolve;});
+  p.state.select(60);
+  await p.flush();
+  p.location.search = '?p=2';
+  p.intervals.get(1000)();
+  finish();
+  await p.flush();
+  assert.equal(p.state.takeovers, 0);
+  assert.equal(p.state.phase, 'off');
+  assert.deepEqual(p.requests, []);
+});
+
+test('diagnostics distinguish a dry buffer from dropped frames with a healthy buffer', async () => {
+  const p = playback();
+  p.state.clock = 0;
+  await p.state.select(60);
+  await p.flush();
+  p.video.paused = false;
+  p.video.readyState = 4;
+  let quality = {totalVideoFrames: 10, droppedVideoFrames: 0};
+  p.video.getVideoPlaybackQuality = () => quality;
+  p.intervals.get(500)();
+  p.state.clock = 2000;
+  quality = {totalVideoFrames: 250, droppedVideoFrames: 20};
+  p.intervals.get(500)();
+  assert.equal(p.state.phase, 'on');
+  assert.match(p.state.detail, /掉帧 20 \/ 240/);
+  p.video.readyState = 2;
+  p.state.ranges = [];
+  p.intervals.get(500)();
+  assert.equal(p.state.phase, 'buffering');
+  assert.match(p.state.detail, /正在等待插帧分段/);
+  p.video.paused = true;
+  p.intervals.get(500)();
+  assert.equal(p.state.phase, 'on');
+  assert.equal(p.state.detail, '');
+});
+
+test('a one-segment short clip is requested once and can end normally', async () => {
+  const p = playback({mediaDuration: 0.25});
+  await p.state.select(120);
+  await p.flush();
+  assert.equal(p.state.phase, 'on');
+  assert.deepEqual(p.requests, [0]);
+  assert.equal(p.state.ends, 1);
+  assert.equal(p.state.source.readyState, 'ended');
+});
+
+test('when the original is close to overtaking preparation, retain another ordered segment', async () => {
+  const p = playback({mediaDuration: 60});
+  p.video.currentTime = 8;
+  p.video.paused = false;
+  p.video.playbackRate = 2;
+  p.state.onSegment = index => {
+    if (index === 5) p.video.currentTime = 11.8;
+    if (index === 6) assert.equal(p.state.takeovers, 0);
+  };
+  await p.state.select(60);
+  await p.flush();
+  assert.deepEqual(p.requests.slice(0, 3), [4, 5, 6]);
+  assert.equal(p.state.phase, 'on');
+  assert.equal(p.video.currentTime, 11.8);
+  assert.equal(p.video.paused, false);
+});
+
+test('persistent high-rate overruns stop preparation without modifying the original player', async () => {
+  const p = playback({mediaDuration: 600});
+  p.video.playbackRate = 2;
+  p.video.paused = false;
+  p.state.onSegment = () => {p.video.currentTime += 7;};
+  await p.state.select(120);
+  await p.flush();
+  assert.equal(p.state.phase, 'off');
+  assert.match(p.state.error, /暂停片刻/);
+  assert.equal(p.state.takeovers, 0);
+  assert.equal(p.state.restores, 0);
+  assert.equal(p.video.paused, false);
+  assert.equal(p.video.playbackRate, 2);
+  assert.equal(p.requests.length, 6);
+});
+
+test('a saved default frame rate applies to the very next popup or keyboard activation', async () => {
+  const p = playback();
+  p.state.defaultFps = 120;
+  p.state.message({type: 'modeld.toggle'}, {}, () => {});
+  await p.flush();
+  assert.deepEqual(p.state.targets, [120]);
+  p.state.message({type: 'modeld.toggle'}, {}, () => {});
+  await p.flush();
+  p.state.defaultFps = 60;
+  p.state.message({type: 'modeld.toggle'}, {}, () => {});
+  await p.flush();
+  assert.deepEqual(p.state.targets, [120, 60]);
+});
+
+test('1080p preparation predicts the future range while preserving every second on the original player', async () => {
+  for (const [source, target, rate, elapsed] of [[60, 120, 1, 4.76], [59.94, 120, 1, 4.76], [30, 60, 2, 2.89]]) {
+    const p = playback({mediaDuration: 120, metadata: {width: 1920, height: 1080, source_fps: source}});
+    p.video.paused = false;
+    p.video.playbackRate = rate;
+    p.video.currentTime = 10;
+    p.state.onSegment = index => {
+      if (index === 8) p.video.currentTime += elapsed * rate;
+    };
+    await p.state.select(target);
+    await p.flush();
+    assert.deepEqual(p.requests.slice(0, 2), [7, 8]);
+    assert.equal(p.state.takeovers, 1);
+    assert.equal(p.video.currentTime, 10 + elapsed * rate);
+    assert.equal(p.state.phase, 'on');
+  }
+});
+
+test('paused high-resolution and playing low-resolution sessions begin at the current segment', async () => {
+  for (const [width, height, paused] of [[1920, 1080, true], [640, 360, false]]) {
+    const p = playback({mediaDuration: 120, metadata: {width, height, source_fps: 60}});
+    p.video.paused = paused;
+    p.video.playbackRate = 2;
+    p.video.currentTime = 10;
+    await p.state.select(120);
+    await p.flush();
+    assert.deepEqual(p.requests.slice(0, 2), [5, 6]);
+    assert.equal(p.video.currentTime, 10);
+    assert.equal(p.video.paused, paused);
+  }
+});
+
+test('the final two 119.88 FPS frames are requested and finish exactly once even below 20 ms', async () => {
+  const metadata = {output_rate: {numerator: 120000, denominator: 1001}};
+  const p = playback({mediaDuration: 20.02, metadata});
+  p.video.currentTime = 16.1;
+  await p.state.select(120);
+  await p.flush();
+  assert.deepEqual(p.requests, [8, 9, 10]);
+  assert.equal(p.state.ends, 1);
+  assert.equal(p.state.source.readyState, 'ended');
+  p.video.currentTime = 20.01;
+  const stats = {};
+  p.state.message({type: 'modeld.status'}, {}, result => Object.assign(stats, result));
+  assert(stats.ahead > 0 && stats.ahead < 0.02);
+  // A shorter AAC range must not cause an endless loop of appends after EOS.
+  p.state.ranges = [[16.016, 20.003333]];
+  for (let n = 0; n < 4; n++) await p.intervals.get(300)();
+  assert.deepEqual(p.requests, [8, 9, 10]);
+  assert.equal(p.state.ends, 1);
+});
+
+test('a fractional seek between the nominal boundary and the first new PTS keeps the previous frame', async () => {
+  const metadata = {output_rate: {numerator: 120000, denominator: 1001}};
+  const p = playback({mediaDuration: 20.02, metadata});
+  p.video.currentTime = 20.001;
+  await p.state.select(120);
+  await p.flush();
+  assert.deepEqual(p.requests, [9, 10]);
+  assert.equal(p.state.ends, 1);
+  assert.equal(p.video.currentTime, 20.001);
+});
+
+test('a native selection operates as soon as local DASH is ready despite delayed remote cleanup', async () => {
+  const p = playback();
+  await p.state.select(60);
+  let finish;
+  p.state.holdClose = new Promise(resolve => {finish = resolve;});
+  const choices = [];
+  const first = p.state.restoreNative(() => choices.push(16));
+  const second = p.state.restoreNative(() => choices.push(0));
+  await p.flush();
+  assert.equal(p.state.restores, 1);
+  assert.deepEqual(choices, [0]);
+  assert.equal(p.state.phase, 'closing');
+  finish();
+  await Promise.all([first, second]);
+  assert.equal(p.state.phase, 'off');
+});
+
+test('a later native click, route change or pagehide cancels a queued 60 to 120 transition', async () => {
+  for (const action of ['native', 'route', 'hide', 'unchanged']) {
+    const p = playback({mediaDuration: 60});
+    let resumeOpen, resumeClose, native = 0;
+    p.state.holdOpen = new Promise(resolve => {resumeOpen = resolve;});
+    p.state.holdClose = new Promise(resolve => {resumeClose = resolve;});
+    const first = p.state.select(60);
+    await p.flush();
+    const next = p.state.select(120);
+    await p.flush();
+    assert.equal(p.state.phase, 'closing');
+    if (action === 'native') p.state.restoreNative(() => native++);
+    if (action === 'route') {
+      p.location.pathname = '/video/next';
+      p.intervals.get(1000)();
+    }
+    if (action === 'hide') p.window.dispatchEvent(new Event('pagehide'));
+    await p.flush();
+    resumeClose();
+    resumeOpen();
+    await Promise.all([first, next]);
+    await p.flush();
+    assert.equal(native, action === 'native' ? 1 : 0);
+    assert.deepEqual(p.state.targets, action === 'unchanged' ? [60,120] : [60]);
+    assert.equal(p.state.phase, action === 'unchanged' ? 'on' : 'off');
+    assert.equal(p.state.takeovers, action === 'unchanged' ? 1 : 0);
+  }
+});
+
+test('only a live sourceclose retires the session, and handoff is signaled after append', async () => {
+  const p = playback();
+  let commits = 0;
+  p.video.addEventListener('modeld.handoff', () => {
+    assert(p.state.ranges.length > 0);
+    commits++;
+  });
+  await p.state.select(60);
+  const old = p.state.source;
+  await p.state.select(120);
+  assert.equal(commits, 2);
+  old.dispatchEvent(new Event('sourceclose'));
+  await p.flush();
+  assert.equal(p.state.phase, 'on');
+  p.state.source.readyState = 'closed';
+  p.state.source.dispatchEvent(new Event('sourceclose'));
+  await p.flush();
+  assert.equal(p.state.phase, 'off');
+  assert.equal(p.state.restores, 1);
+  assert.deepEqual(p.state.revoked, ['blob:test1', 'blob:test2']);
+  assert.equal(p.intervals.has(300), false);
+  assert.equal(p.intervals.has(500), false);
+});
+
+test('zero and one second lookback preserve the current GOP when MSE rounds removals forward', async () => {
+  for (const backSeconds of [0,1]) for (const fractional of [false,true]) {
+    const metadata = fractional ? {output_rate:{numerator:120000,denominator:1001}} : {};
+    const p = playback({mediaDuration: 10, backSeconds, metadata});
+    await p.state.select(120);
+    await p.flush();
+    await p.intervals.get(300)();
+    await p.flush();
+    assert.equal(p.state.ends, 1);
+    p.video.currentTime = 9.5;
+    let removal = null;
+    p.state.buffer.remove = (start,end) => {
+      const keyframe = i => fractional ? Math.ceil(i * 2 * 120000 / 1001) * 1001 / 120000 : i * 2;
+      const next = Array.from({length: 6}, (_,i) => keyframe(i)).find(t => t >= end);
+      removal = {start,end,next};
+      p.state.ranges = [[next,10]];
+      p.state.source.readyState = 'open';
+      p.state.buffer.dispatchEvent(new Event('updateend'));
+    };
+    await p.intervals.get(300)();
+    await p.flush();
+    assert.equal(removal.start, 0);
+    assert(removal.next < p.video.currentTime);
+    assert(removal.end < removal.next);
+    assert.equal(p.state.source.readyState, 'ended');
+    assert.equal(p.state.ends, 2);
+    assert.deepEqual(p.requests, [0,1,2,3,4]);
+  }
+});
+
+test('the visible quality continues to receive segments during a slow replacement', async () => {
+  const p = playback({mediaDuration:80});
+  p.video.paused = false;
+  await p.state.select(60);
+  await p.flush();
+  assert.deepEqual(p.state.ranges, [[0,8]]);
+  let release;
+  p.state.pendingSegment = new Promise(resolve => {release = resolve;});
+  const pending = p.state.select(120);
+  await p.flush();
+  assert.equal(p.state.calls.find(m => m.targetFps === 120).replace, 'session1');
+  assert.equal(p.state.takeovers, 1);
+  assert.deepEqual(p.state.revoked, []);
+  p.video.currentTime = 7.5;
+  await p.intervals.get(300)();
+  p.intervals.get(500)();
+  await p.flush();
+  assert.equal(p.state.phase, 'opening');
+  assert.deepEqual(p.state.ranges, [[0,10]]);
+  assert(p.state.calls.some(m => m.session === 'session1' && m.type === 'media.segment' && m.index === 4));
+  p.video.paused = true;
+  release();
+  await pending;
+  await p.flush();
+  assert.equal(p.state.takeovers, 2);
+  assert.equal(p.state.restores, 0);
+  assert.equal(p.state.phase, 'on');
+  assert.equal(p.state.fps, 120);
+  assert.equal(p.video.currentTime, 7.5);
+  assert.deepEqual(p.state.revoked, ['blob:test1']);
+  assert(p.state.calls.some(m => m.type === 'session.commit' && m.session === 'session2'));
+});
+
+test('a failed replacement leaves the original interpolation lease playing', async () => {
+  const p = playback({mediaDuration:20});
+  await p.state.select(60);
+  await p.flush();
+  p.state.failSegment = 0;
+  await p.state.select(120);
+  assert.equal(p.state.takeovers, 1);
+  assert.equal(p.state.restores, 0);
+  assert.equal(p.state.fps, 60);
+  assert.equal(p.state.phase, 'on');
+  assert.match(p.state.error, /Segment failed/);
+  assert.deepEqual(p.state.revoked, ['blob:test2']);
+  assert(p.state.calls.some(m => m.type === 'session.abort' && m.session === 'session2'));
+  assert(!p.state.calls.some(m => m.type === 'session.commit'));
+  assert(p.intervals.has(300));
+});
+
+test('a canceled replacement releases both players without reattaching stale media', async () => {
+  const p = playback({mediaDuration:20});
+  await p.state.select(60);
+  await p.flush();
+  let release;
+  p.state.pendingSegment = new Promise(resolve => {release = resolve;});
+  const pending = p.state.select(120);
+  await p.flush();
+  await p.state.restoreNative(() => {});
+  release();
+  await pending;
+  await p.flush();
+  assert.equal(p.state.takeovers, 1);
+  assert.equal(p.state.restores, 1);
+  assert.equal(p.state.phase, 'off');
+  assert.deepEqual(p.state.revoked.sort(), ['blob:test1','blob:test2']);
+  assert(!p.state.calls.some(m => m.type === 'session.commit'));
+});
+
+test('a one-slot service returns to DASH while opening the next rate', async () => {
+  const p = playback();
+  await p.state.select(60);
+  p.state.full = true;
+  await p.state.select(120);
+  assert.deepEqual(p.state.targets,[60,120,120]);
+  assert.equal(p.state.restores, 1);
+  assert.equal(p.state.takeovers, 2);
+  assert.equal(p.state.fps, 120);
+  assert.equal(p.state.phase, 'on');
+});
+
+test('canceling an in-flight old GET before the commit reply cannot stop the replacement', async () => {
+  const p = playback({mediaDuration:80});
+  p.video.paused = false;
+  await p.state.select(60);
+  await p.flush();
+  let abortOld, finishCommit;
+  p.state.holdOld = new Promise(resolve => {abortOld = resolve;});
+  const pump = p.intervals.get(300)();
+  await p.flush();
+  p.state.holdCommit = new Promise(resolve => {finishCommit = resolve;});
+  const pending = p.state.select(120);
+  await p.flush();
+  assert(p.state.calls.some(m => m.type === 'session.commit'));
+  abortOld();
+  await pump;
+  await p.flush();
+  assert.equal(p.state.phase,'opening');
+  assert.equal(p.state.restores,0);
+  finishCommit();
+  await pending;
+  assert.equal(p.state.phase,'on');
+  assert.equal(p.state.fps,120);
+  assert.equal(p.state.restores,0);
+});
+
+test('canceling a rate change from the quality list keeps the visible quality', async () => {
+  for (const chosen of [60,120]) {
+    const p = playback({mediaDuration:80});
+    await p.state.select(60);
+    await p.flush();
+    let release;
+    p.state.pendingSegment = new Promise(resolve => {release = resolve;});
+    const opening = p.state.select(120);
+    await p.flush();
+    await p.state.select(chosen);
+    release();
+    await opening;
+    await p.flush();
+    assert.equal(p.state.phase,'on');
+    assert.equal(p.state.fps,60);
+    assert.equal(p.state.restores,0);
+    assert.equal(p.state.takeovers,1);
+    assert.deepEqual(p.state.targets,[60,120]);
+    assert(p.state.calls.some(m => m.type === 'session.cancelReplacement' && m.session === 'session1'));
+  }
 });

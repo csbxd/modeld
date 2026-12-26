@@ -19,7 +19,16 @@ async function native(action,values={}){
       const error=chrome.runtime.lastError?.message||'本机插帧服务连接已断开';port=null;
       for(const entry of pending.values()){clearTimeout(entry.timer);entry.reject(Error(error));}
       pending.clear();
-      for(const [id,state]of tabs){state.error=error;chrome.tabs.sendMessage(id,{type:'modeld.failure',error}).catch(()=>{});}
+      // A new host process cannot address the old process's sessions. Drop
+      // both local leases even if the tab no longer has a content script.
+      for (const [id,state] of tabs) {
+        tabs.delete(id);
+        releaseLocal(state);
+        releaseLocal(state.previous);
+        badge(id);
+        const target = state.documentId ? {documentId:state.documentId} : {};
+        chrome.tabs.sendMessage(id, {type:'modeld.failure',error}, target).catch(() => {});
+      }
     });
   }
   const id=++next;
@@ -29,21 +38,109 @@ async function native(action,values={}){
   });
 }
 const extensionPage=sender=>sender.url?.startsWith(chrome.runtime.getURL(''));
-async function page(tabId,operation,parameters){
-  await chrome.scripting.executeScript({target:{tabId},world:'MAIN',files:['page.js']});
-  const result=await chrome.scripting.executeScript({target:{tabId},world:'MAIN',
+async function page(sender,operation,parameters){
+  const target={tabId:sender.tab.id,...(sender.documentId?{documentIds:[sender.documentId]}:{})};
+  await chrome.scripting.executeScript({target,world:'MAIN',files:['page.js']});
+  const result=await chrome.scripting.executeScript({target,world:'MAIN',
     func:async(operation,parameters)=>{
-      try{return {ok:true,value:await window[Symbol.for('org.csbxd.modeld.page')][operation](parameters)};}
+      try{return {ok:true,value:await window[Symbol.for('org.csbxd.modeld.page.v2_2')][operation](parameters)};}
       catch(error){return {ok:false,error:error.message};}
     },args:[operation,parameters??null]});
   const value=result[0]?.result;
   if(!value?.ok)throw Error(value?.error||'无法操作 B 站播放器');return value.value;
 }
-async function stop(tabId){
-  const state=tabs.get(tabId);if(!state)return;
-  tabs.delete(tabId);clearInterval(state.lease);
-  if(state.created)await native('close',{session:state.created.id}).catch(()=>{});
-  state.cache?.clear();chrome.action.setBadgeText({tabId,text:''}).catch(()=>{});
+function releaseLocal(state) {
+  if (!state) return;
+  clearInterval(state.lease);
+  state.cache.clear();
+}
+async function dispose(state) {
+  releaseLocal(state);
+  if (state?.created) await native('close', {session:state.created.id}).catch(() => {});
+}
+function badge(tabId, state) {
+  const fps = state?.created?.manifest.media.output_fps;
+  chrome.action.setBadgeText({tabId, text:fps ? String(fps) : ''}).catch(() => {});
+  if (fps) chrome.action.setBadgeBackgroundColor({tabId, color:'#1b8f71'});
+}
+async function stop(tabId) {
+  const state = tabs.get(tabId);
+  if (!state) return;
+  tabs.delete(tabId);
+  badge(tabId);
+  await Promise.all([dispose(state), dispose(state.previous)]);
+}
+function rollback(tabId, state) {
+  if (tabs.get(tabId) !== state) return;
+  if (state.previous) tabs.set(tabId, state.previous);
+  else tabs.delete(tabId);
+  badge(tabId, state.previous);
+  state.previous = null;
+  void dispose(state);
+}
+async function open(tabId, sender, message) {
+  const targetFps = message.targetFps;
+  if (targetFps !== 60 && targetFps !== 120) throw Error('插帧目标须为 60 或 120 FPS');
+  const previous = message.replace ? tabs.get(tabId) : null;
+  if (message.replace && (!previous?.created || previous.previous ||
+      previous.documentId !== sender.documentId || previous.created.id !== message.replace))
+    throw Error('原插帧会话已变更');
+  // Keep the old lease and its cache alive until a complete replacement
+  // range exists. Only one pending replacement per tab is allowed.
+  const old = previous ? null : stop(tabId);
+  const state = {cache:new Map(),cacheBytes:0,clock:0,paused:true,error:null,
+    documentId:sender.documentId,previous};
+  tabs.set(tabId, state);
+  const check = () => {
+    if (tabs.get(tabId) !== state) throw Error('已取消插帧');
+  };
+  try {
+    await old;
+    check();
+    const local = await chrome.storage.local.get('preferences');
+    const pref = preferences(local.preferences);
+    const source = await page(sender, 'probe');
+    const output = pref.videoCodec === 'av1'
+      ? {video_codec:'av1',target_bitrate_mbps:pref.av1TargetBitrateMbps,max_bitrate_mbps:pref.av1MaxBitrateMbps}
+      : {video_codec:'h264',qp:pref.qp};
+    let created;
+    const deadline = Date.now() + 45000;
+    for (;;) {
+      check();
+      try {
+        created = await native('open', {video:source.video,audio:source.audio,
+          user_agent:source.user_agent,target_fps:targetFps,...output});
+        break;
+      } catch (error) {
+        // A single-slot server cannot open the replacement until we restore
+        // native DASH and close the old lease. Let the content script do it.
+        if (previous || error.code !== 'session_limit' || !error.retryable || Date.now() >= deadline) throw error;
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+    }
+    if (tabs.get(tabId) !== state) {
+      await native('close', {session:created.id}).catch(() => {});
+      throw Error('已取消插帧');
+    }
+    state.created = created;
+    if (created.manifest?.media?.output_fps !== targetFps)
+      throw Error('服务未返回 ' + targetFps + ' FPS，请更新本机组件和服务端');
+    if (pref.videoCodec === 'av1' && (created.av1_vbr?.target_bps !== pref.av1TargetBitrateMbps * 1000000 ||
+        created.av1_vbr?.max_bps !== pref.av1MaxBitrateMbps * 1000000))
+      throw Error('无法确认 AV1 码率，请更新本机组件和服务端');
+    state.preferences = pref;
+    state.paused = source.paused;
+    const renew = () => native('lease', {session:created.id,paused:state.paused})
+      .then(() => {state.error = null;}, error => {state.error = error.message;});
+    state.lease = setInterval(renew, 10000);
+    await renew();
+    check();
+    if (!previous) badge(tabId, state);
+    return {created, preferences:pref, source:{identity:source.identity}};
+  } catch (error) {
+    rollback(tabId, state);
+    throw error;
+  }
 }
 async function route(message,sender){
   const tabId=sender.tab?.id;
@@ -60,8 +157,10 @@ async function route(message,sender){
   }
   if(message.type==='service.test')return native('health');
   if(message.type==='tab.status'){
-    const state=tabs.get(message.tabId||tabId);
-    return {active:!!state?.created,error:state?.error||null};
+    if(!extensionPage(sender))throw Error('无效操作');
+    const state=tabs.get(message.tabId);
+    const playback=await chrome.tabs.sendMessage(message.tabId,{type:'modeld.status'}).catch(()=>null);
+    return {active:!!state,...playback,error:playback?.error||state?.error||null};
   }
   if(message.type==='tab.toggle'){
     if(!extensionPage(sender))throw Error('无效操作');
@@ -69,39 +168,38 @@ async function route(message,sender){
     return chrome.tabs.sendMessage(tab.id,{type:'modeld.toggle'});
   }
   if(!Number.isInteger(tabId)||!/^https:\/\/(?:www|m)\.bilibili\.com\//.test(sender.url||''))throw Error('仅 B 站视频页可以请求插帧');
-  if(message.type==='page.probe')return page(tabId,'probe');
-  if(message.type==='page.takeover')return page(tabId,'takeover',message.value);
-  if(message.type==='page.restore')return page(tabId,'restore');
-  if(message.type==='session.stop'){await stop(tabId);return null;}
-  if(message.type==='session.open'){
-    await stop(tabId);
-    const state={cache:new Map(),cacheBytes:0,clock:0,paused:true,error:null};tabs.set(tabId,state);
-    const local=await chrome.storage.local.get('preferences'),pref=preferences(local.preferences);
-    const source=await page(tabId,'probe');
-    const output=pref.videoCodec==='av1'
-      ?{video_codec:'av1',target_bitrate_mbps:pref.av1TargetBitrateMbps,max_bitrate_mbps:pref.av1MaxBitrateMbps}
-      :{video_codec:'h264',qp:pref.qp};
-    let created;const deadline=Date.now()+45000;
-    for(;;){
-      if(tabs.get(tabId)!==state)throw Error('已取消插帧');
-      try{created=await native('open',{video:source.video,audio:source.audio,user_agent:source.user_agent,...output});break;}
-      catch(error){if(error.code!=='session_limit'||!error.retryable||Date.now()>=deadline)throw error;await new Promise(resolve=>setTimeout(resolve,250));}
-    }
-    if(tabs.get(tabId)!==state){await native('close',{session:created.id});throw Error('已取消插帧');}
-    if(pref.videoCodec==='av1'&&(created.av1_vbr?.target_bps!==pref.av1TargetBitrateMbps*1000000
-        ||created.av1_vbr?.max_bps!==pref.av1MaxBitrateMbps*1000000)){
-      await native('close',{session:created.id}).catch(()=>{});
-      throw Error('无法确认 AV1 码率，请更新本机组件和服务端');
-    }
-    state.created=created;state.preferences=pref;
-    const renew=()=>native('lease',{session:created.id,paused:state.paused})
-      .then(()=>{state.error=null;},error=>{state.error=error.message;});
-    state.lease=setInterval(renew,10000);
-    await renew();
-    chrome.action.setBadgeText({tabId,text:'60'});chrome.action.setBadgeBackgroundColor({tabId,color:'#1b8f71'});
-    return {created,preferences:pref,source:{width:source.width,height:source.height,bvid:source.bvid,cid:source.cid}};
+  if(message.type==='preferences.get'){
+    const local=await chrome.storage.local.get('preferences');
+    return preferences(local.preferences);
   }
-  const state=tabs.get(tabId);if(!state?.created)throw Error('插帧会话已关闭');
+  if(message.type==='page.probe')return page(sender,'probe');
+  if(message.type==='page.takeover')return page(sender,'takeover',message.value);
+  if(message.type==='page.restore')return page(sender,'restore');
+  if(message.type==='session.stop'){
+    if(tabs.get(tabId)?.documentId===sender.documentId)await stop(tabId);
+    return null;
+  }
+  if (message.type === 'session.open') return open(tabId, sender, message);
+  const head = tabs.get(tabId);
+  const state = head?.created?.id === message.session ? head : head?.previous;
+  if (!state?.created || state.documentId !== sender.documentId || message.session !== state.created.id)
+    throw Error('插帧会话已关闭');
+  if (message.type === 'session.cancelReplacement') {
+    // The new native open may still be pending and have no session ID yet.
+    if (head.previous === state) rollback(tabId, head);
+    return null;
+  }
+  if (message.type === 'session.commit' || message.type === 'session.abort') {
+    if (head !== state || !state.previous) throw Error('切换请求已失效');
+    if (message.type === 'session.abort') rollback(tabId, state);
+    else {
+      const old = state.previous;
+      state.previous = null;
+      badge(tabId, state);
+      void dispose(old);
+    }
+    return null;
+  }
   if(message.type==='session.pause'){state.paused=Boolean(message.paused);await native('lease',{session:state.created.id,paused:state.paused});return null;}
   if(message.type==='media.init')return native('init',{session:state.created.id});
   if(message.type==='media.segment'){
@@ -123,14 +221,17 @@ async function route(message,sender){
   throw Error('未知请求');
 }
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
-  route(message,sender).then(value=>reply({ok:true,value})).catch(error=>reply({ok:false,error:error.message}));
+  route(message,sender).then(value=>reply({ok:true,value})).catch(error=>reply({ok:false,error:error.message,code:error.code}));
   return true;
 });
 chrome.tabs.onRemoved.addListener(tabId=>stop(tabId));
-chrome.runtime.onInstalled.addListener(async()=>{
+chrome.runtime.onInstalled.addListener(async details=>{
   const values=await chrome.storage.local.get('preferences');
   if(!values.preferences)await chrome.storage.local.set({preferences:preferences()});
   await chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
-  const existing=await chrome.tabs.query({url:['https://www.bilibili.com/video/*','https://www.bilibili.com/bangumi/play/*']});
-  for(const tab of existing)chrome.scripting.executeScript({target:{tabId:tab.id},files:['content.js']}).catch(()=>{});
+  const existing=await chrome.tabs.query({url:['https://www.bilibili.com/video/*','https://www.bilibili.com/bangumi/play/*','https://m.bilibili.com/video/*']});
+  await Promise.allSettled(existing.map(async tab=>{
+    if(details?.reason==='update')await page({tab},'migrate').catch(()=>{});
+    await chrome.scripting.executeScript({target:{tabId:tab.id},files:['quality.js','content.js']});
+  }));
 });

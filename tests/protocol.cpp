@@ -72,6 +72,66 @@ void protocol() {
     check(edl.find("!mp4_dash,init=") != std::string::npos &&
               edl.find("length=0.016666667") != std::string::npos,
           "fractional last frame is retained");
+    auto fast = manifest(4.01);
+    fast["media"]["output_fps"] = 120;
+    fast["media"]["source_fps"] = 60;
+    const auto stream = Manifest::parse(fast);
+    check(stream.rate.frames(4.01) == 482 &&
+              stream.edl("local").find("length=0.016666667") != std::string::npos,
+          "120 fps preserves both frames in the final partial segment");
+    const auto ntsc = output_rate(120, 60000.0 / 1001);
+    const double audio_cut = ntsc.time(ntsc.boundary(157, 2));
+    check(before_audio_boundary(15072256.0 / 48000, audio_cut) &&
+              !before_audio_boundary(15073280.0 / 48000, audio_cut) &&
+              !before_audio_boundary(audio_cut, audio_cut),
+          "the audio packet immediately before an NTSC seek belongs to just one segment");
+    check(ntsc.frames(20.02) == 2400 && ntsc.segments(20.02, 2) == 11 &&
+              ntsc.boundary(5, 2) == 1199 && ntsc.boundary(10, 2) == 2398,
+          "fractional cadence rounds absolute boundaries without drift");
+    check(output_rate(60, 30000.0 / 1001).numerator == 60000 &&
+              output_rate(60, 25.0).denominator == 1 && output_rate(120, 60).denominator == 1,
+          "only fractional sources request an NTSC cadence");
+    for (const double fps : {24.0, 25.0, 30.0, 60.0, 60000.0 / 1001}) {
+        for (int frame = 0; frame < 3600; ++frame) {
+            const double ideal = frame / fps;
+            const double millis = std::round(ideal * 1000) / 1000;
+            check(source_time(millis, fps, 1.0 / 16000) == ideal,
+                  "millisecond DASH timestamps must preserve original frames");
+            check(source_time(millis, fps, 1.0 / 1000) == ideal,
+                  "coarse time base must preserve nominal cadence");
+        }
+    }
+    check(source_time(0.033125, 30, 1.0 / 16000) == 0.033125 &&
+              source_time(0.033, 0, 1.0 / 16000) == 0.033 &&
+              source_time(0.035, 30, 1.0 / 16000) == 0.035,
+          "non-quantized timing and variable cadence must survive");
+    const double ntsc_source = canonical_fps(24995.0 / 417);
+    check(ntsc_source == 60000.0 / 1001 && consistent_rate(ntsc_source, 59.94278491, 15.031) &&
+              consistent_rate(60, 60.00266383, 15.016) && !consistent_rate(60, 59.94, 15.0),
+          "integer and fractional rates must tolerate short clip duration rounding");
+    for (int frame = 0; frame < 901; ++frame) {
+        const double ideal = frame / ntsc_source;
+        const double tick = std::round(ideal * 16000) / 16000;
+        const double millis = std::round(tick * 1000) / 1000;
+        check(source_time(millis, ntsc_source, 1.0 / 16000) == ideal &&
+                  source_time(millis, ntsc_source, 1.0 / 1000) == ideal,
+              "DASH and Matroska retain every 59.94 fps original after double rounding");
+    }
+    fast["media"]["duration_seconds"] = 20.02;
+    fast["media"]["segment_count"] = 11;
+    fast["media"]["output_rate"] = {{"numerator", 120000}, {"denominator", 1001}};
+    check(Manifest::parse(fast).edl("local").find("length=0.016683333") != std::string::npos,
+          "EDL durations follow fractional video PTS");
+    for (const auto fps : {0, 30, 90, 121}) {
+        fast["media"]["output_fps"] = fps;
+        bool rejected = false;
+        try {
+            Manifest::parse(fast);
+        } catch (const Error &) {
+            rejected = true;
+        }
+        check(rejected, "invalid output rate must be rejected");
+    }
     for (auto bad : {Json{{"api", "http://old.example"}, {"token_file", "/test"}},
                      Json{{"endpoint", "http://valid.example"},
                           {"token_file", "/test"},
@@ -132,6 +192,48 @@ void range() {
     check(r && r->status == 206 && r->body == "2345", "source supports exact HTTP byte ranges");
     const auto denied = client.Get("/source/not-shared");
     check(denied && denied->status == 404, "source server exposes only its capability");
+}
+void initial_seek() {
+    TempFile token(random_id() + random_id());
+    std::atomic<int> first{-1};
+    std::atomic<bool> unavailable{true};
+    Server server;
+    const auto base = "/api/v2/sessions/" + id + "/media";
+    server.http.Get(base + "/init",
+                    [](const auto &, auto &r) { r.set_content("header", "video/x-matroska"); });
+    server.http.Get(base + R"(/segments/([0-9]+))", [&](const auto &q, auto &r) {
+        int unset = -1;
+        first.compare_exchange_strong(unset, std::stoi(q.matches[1].str()));
+        if (q.matches[1] == "62" && unavailable) {
+            r.status = 404;
+            return;
+        }
+        r.set_content("cluster-" + q.matches[1].str(), "video/x-matroska");
+    });
+    server.start();
+    const ApiClient api(config(server.port, token.path));
+    auto value = manifest(3600);
+    value["media"]["output_fps"] = 120;
+    MediaProxy proxy(api, Manifest::parse(value), {});
+    const auto url = proxy.url();
+    const auto slash = url.find('/', 7);
+    httplib::Client local(url.substr(0, slash));
+    local.set_read_timeout(3);
+    const auto prefix = url.substr(slash, url.rfind('/') - slash + 1) + "segments/";
+    const auto current = local.Get(prefix + "60");
+    check(current && current->body == "cluster-60" && first == 60,
+          "opening at 120s must not first render the entire file prefix");
+    const auto next = local.Get(prefix + "61");
+    const auto gap = local.Get(prefix + "62");
+    check(gap && gap->status == 404, "a failed prefetch reports its own source error");
+    const auto beyond = local.Get(prefix + "64");
+    check(beyond && beyond->body == "cluster-64", "a failed prefetch must not block a nearby seek");
+    unavailable = false;
+    const auto retry = local.Get(prefix + "62");
+    check(retry && retry->body == "cluster-62", "the skipped chunk remains retryable");
+    const auto previous = local.Get(prefix + "59");
+    check(next && next->body == "cluster-61" && previous && previous->body == "cluster-59",
+          "forward prefetch and backward access survive a nonzero first request");
 }
 void cache() {
     TempFile token(random_id() + random_id());
@@ -247,8 +349,10 @@ void browser_open_timeout() {
     server.start();
     auto settings = config(server.port, token.path);
     settings.request_timeout_seconds = 10;
-    const auto result = ApiClient(settings).request("POST", "/api/v2/browser/sessions", Json::object());
-    check(result.at("created") == true, "browser session creation uses the configured source probe timeout");
+    const auto result =
+        ApiClient(settings).request("POST", "/api/v2/browser/sessions", Json::object());
+    check(result.at("created") == true,
+          "browser session creation uses the configured source probe timeout");
 }
 void redaction() {
     const auto directory = std::filesystem::temp_directory_path() / ("modeld-log-" + random_id());
@@ -276,18 +380,43 @@ void redaction() {
     std::filesystem::remove_all(directory);
 }
 
+void fmp4_av1_levels() {
+    auto box = [](std::string_view type, std::vector<uint8_t> payload, size_t prefix = 0) {
+        const auto size = 8 + prefix + payload.size();
+        std::vector<uint8_t> result{0, 0, 0, static_cast<uint8_t>(size)};
+        result.insert(result.end(), type.begin(), type.end());
+        result.resize(8 + prefix);
+        result.insert(result.end(), payload.begin(), payload.end());
+        return result;
+    };
+    for (const auto level : {9, 12, 31}) {
+        auto bytes = box("av1C", {0x81, static_cast<uint8_t>(level), 0x0c, 0});
+        bytes = box("av01", std::move(bytes), 78);
+        bytes = box("stsd", std::move(bytes), 8);
+        for (auto name : {"stbl", "minf", "mdia", "trak", "moov"})
+            bytes = box(name, std::move(bytes));
+        check(fmp4_av1_codec(bytes) ==
+                  std::string("av01.0.") + (level < 10 ? "0" : "") + std::to_string(level) + "M.08",
+              "AV1 MIME must use the encoded sequence level");
+        bytes.pop_back();
+        bool rejected = false;
+        try {
+            fmp4_av1_codec(bytes);
+        } catch (const Error &) {
+            rejected = true;
+        }
+        check(rejected, "truncated AV1 metadata is not a valid codec");
+    }
+}
 void fmp4_recording_duration() {
     std::vector<uint8_t> init{
-        0, 0, 0, 8, 'f', 't', 'y', 'p',
-        0, 0, 0, 52, 'm', 'o', 'o', 'v',
-        0, 0, 0, 28, 'm', 'v', 'h', 'd',
-        0, 0, 0, 0,  // Version and flags
-        0, 0, 0, 0,  // Creation time
-        0, 0, 0, 0,  // Modification time
-        0, 0, 0xac, 0x44,  // Movie timescale: 44100
-        0, 0, 0, 0,  // Duration
-        0, 0, 0, 16, 'm', 'v', 'e', 'x',
-        0, 0, 0, 8, 't', 'r', 'e', 'x',
+        0, 0, 0,    8,    'f', 't', 'y', 'p', 0, 0, 0, 52, 'm', 'o', 'o', 'v',
+        0, 0, 0,    28,   'm', 'v', 'h', 'd', 0, 0, 0, 0, // Version and flags
+        0, 0, 0,    0,                                    // Creation time
+        0, 0, 0,    0,                                    // Modification time
+        0, 0, 0xac, 0x44,                                 // Movie timescale: 44100
+        0, 0, 0,    0,                                    // Duration
+        0, 0, 0,    16,   'm', 'v', 'e', 'x', 0, 0, 0, 8,  't', 'r', 'e', 'x',
     };
     const auto original = init;
     auto duration = [&] {
@@ -314,10 +443,12 @@ int main() {
     try {
         protocol();
         range();
+        initial_seek();
         cache();
         canceled_open();
         browser_open_timeout();
         redaction();
+        fmp4_av1_levels();
         fmp4_recording_duration();
         std::cout << "v2 contract, source ranges, cache and cancellation passed\n";
     } catch (const std::exception &e) {

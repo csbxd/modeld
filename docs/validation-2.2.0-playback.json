@@ -1,0 +1,4322 @@
+{
+  "date": "2026-12-26",
+  "system": "M1 Max 16-inch MacBook Pro, Gentoo Asahi Linux 7.3.4, KDE Wayland",
+  "display": {
+    "physicalPixels": [
+      3456,
+      2234
+    ],
+    "Hz": 120,
+    "devicePixelRatio": 1.5,
+    "testViewportCss": [
+      1248,
+      770
+    ]
+  },
+  "browser": "Google Chrome 159.0.8154.58 arm64, temporary profile, visible window, muted output",
+  "decoderHardware": "The system Chrome profile had no Asahi libva driver. Only vaapi runs used a temporary Asahi VA driver 2.0. No software or driver was installed.",
+  "method": [
+    "Each sample starts 750 ms into playback. Frame counters are deltas from getVideoPlaybackQuality.",
+    "compositorFps uses requestVideoFrameCallback presentedFrames. Panel scanout was outside measurement scope.",
+    "CPU estimates are total Chrome process CPU seconds divided by elapsed time.",
+    "Prebuffered tests load every media byte locally before playback.",
+    "Timed tests start with the first two segments ready. The baseline uses measured render durations alone. Updated traces use cumulative arrivals over NetBird.",
+    "Each replay repeats a measured delivery trace. Repetitions share that trace.",
+    "Long 1080p60 samples repeat 20 seconds three times without re-encoding. Both fMP4 with recording duration and normal MP4 contain identical compressed video bytes.",
+    "Early remuxed fMP4 without a duration hint, unfocused or invalid windows and pilot experiments are excluded from primary aggregates."
+  ],
+  "media": {
+    "sintel-old-av1": {
+      "codec": "av1",
+      "frames": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "render_fps": 80.52215395956621,
+      "bytes": [
+        670246,
+        3862887,
+        2569340,
+        3638670,
+        4280604,
+        3717685,
+        3803480,
+        2773069,
+        3793991,
+        2342504
+      ],
+      "render_seconds": [
+        1.539048,
+        1.487018,
+        1.484785,
+        1.487159,
+        1.490501,
+        1.48715,
+        1.486975,
+        1.485366,
+        1.489185,
+        1.465544
+      ],
+      "sha256": "7d20c7645f6d69ccc3b414d5019d0248c4be69181821b7dc5b4015dea10d42ab"
+    },
+    "sintel-new-av1": {
+      "codec": "av1",
+      "sha256": "7d20c7645f6d69ccc3b414d5019d0248c4be69181821b7dc5b4015dea10d42ab",
+      "frames": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "render_fps": 126.84205046516679,
+      "received_fps": 111.78220207152576,
+      "bytes": [
+        670246,
+        3862887,
+        2569340,
+        3638670,
+        4280604,
+        3717685,
+        3803480,
+        2773069,
+        3793991,
+        2342504
+      ],
+      "render_seconds": [
+        0.953096,
+        0.951856,
+        0.940006,
+        0.943977,
+        0.943545,
+        0.949687,
+        0.940495,
+        0.95731,
+        0.946372,
+        0.934241
+      ],
+      "arrival_seconds": [
+        1.1718006840000001,
+        2.889875944,
+        3.5952297079999997,
+        4.7737973810000005,
+        5.832986162,
+        6.807023138000001,
+        7.7883571080000005,
+        8.455746216,
+        10.021153409,
+        10.735161571
+      ]
+    },
+    "sintel-old-h264": {
+      "codec": "h264",
+      "frames": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "render_fps": 79.56835229789755,
+      "bytes": [
+        410496,
+        4109973,
+        1358772,
+        2777709,
+        5140268,
+        3684839,
+        4294338,
+        3148199,
+        5356984,
+        2779791
+      ],
+      "render_seconds": [
+        1.536573,
+        1.504493,
+        1.501612,
+        1.504414,
+        1.505448,
+        1.5065,
+        1.512161,
+        1.509025,
+        1.514195,
+        1.486952
+      ],
+      "sha256": "7ee96ee4cffd9f67343aca55835f745ad2ad6490dd95bc469e8ea68dc2320cc6"
+    },
+    "testsrc2-120-av1": {
+      "codec": "av1",
+      "sha256": "0adcd9cc0b86746b7f01f5da7846ae261cfe8c39d847fddca527dbcd0b0df5da",
+      "frames": [
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240
+      ],
+      "render_fps": 127.93491353918665,
+      "received_fps": 122.90453330229337,
+      "bytes": [
+        3561531,
+        3353591,
+        3197910,
+        3068377,
+        3154295,
+        3054202,
+        3162701,
+        3295983,
+        3254462,
+        3071427
+      ],
+      "render_seconds": [
+        1.88929,
+        1.893527,
+        1.870511,
+        1.872501,
+        1.875234,
+        1.872407,
+        1.867908,
+        1.891923,
+        1.868949,
+        1.857289
+      ],
+      "arrival_seconds": [
+        3.07829227,
+        4.765566575,
+        6.4879246429999995,
+        8.269983371999999,
+        10.515888442,
+        12.150829099000001,
+        14.178286412,
+        15.938232963,
+        17.680785429000004,
+        19.527351315
+      ]
+    },
+    "testsrc2-120-h264": {
+      "codec": "h264",
+      "sha256": "6255a97b5fe21ce0b7190c846a148f81dcd895ed9d155c9e170f4a8a019e5da3",
+      "frames": [
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240
+      ],
+      "render_fps": 127.16536117293941,
+      "received_fps": 93.7243623413754,
+      "bytes": [
+        8147417,
+        8289658,
+        8590173,
+        8295149,
+        8435257,
+        8069578,
+        8180531,
+        8324472,
+        8626248,
+        8304632
+      ],
+      "render_seconds": [
+        1.899797,
+        1.904712,
+        1.902151,
+        1.882698,
+        1.876901,
+        1.87669,
+        1.879024,
+        1.8805,
+        1.893052,
+        1.877539
+      ],
+      "arrival_seconds": [
+        4.383833084000002,
+        9.742281360999998,
+        11.799509476000003,
+        13.971234838,
+        15.897856293,
+        17.785319931,
+        19.687898459,
+        21.641504150999996,
+        23.678638024000005,
+        25.607002705000003
+      ]
+    },
+    "rc1-test30-av1": {
+      "codec": "av1",
+      "sha256": "81b21d982a10589d8071942c1bcc1dba0b880bf15be8fd77fdc1516aa01684b0",
+      "frames": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "render_fps": 139.95755553865698,
+      "received_fps": 119.47751890762747,
+      "bytes": [
+        3522670,
+        3317363,
+        3211745,
+        3044478,
+        3155893,
+        2904858,
+        3097719,
+        3169115,
+        3245906,
+        3047828
+      ],
+      "render_seconds": [
+        0.863225,
+        0.856401,
+        0.859287,
+        0.853997,
+        0.857887,
+        0.85483,
+        0.861069,
+        0.861007,
+        0.861608,
+        0.844717
+      ],
+      "arrival_seconds": [
+        1.9081963880000112,
+        2.889952348999999,
+        3.755591063,
+        4.745779471000001,
+        5.651683826000007,
+        6.472612881000008,
+        7.418553362000006,
+        8.385982744000009,
+        9.229257796000006,
+        10.043730494000004
+      ]
+    },
+    "rc1-test60-av1": {
+      "codec": "av1",
+      "sha256": "0adcd9cc0b86746b7f01f5da7846ae261cfe8c39d847fddca527dbcd0b0df5da",
+      "frames": [
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240
+      ],
+      "render_fps": 141.25209862362777,
+      "received_fps": 116.16393651571406,
+      "bytes": [
+        3561531,
+        3353591,
+        3197910,
+        3068377,
+        3154295,
+        3054202,
+        3162701,
+        3295983,
+        3254462,
+        3071427
+      ],
+      "render_seconds": [
+        1.701776,
+        1.698051,
+        1.704067,
+        1.704851,
+        1.698619,
+        1.698846,
+        1.698677,
+        1.70232,
+        1.695676,
+        1.688015
+      ],
+      "arrival_seconds": [
+        6.131108061999999,
+        7.107138579,
+        8.727258403,
+        10.42403518,
+        12.217835630000002,
+        13.756411518,
+        15.676858978,
+        17.211710453,
+        19.078491332,
+        20.660456867999997
+      ]
+    },
+    "rc1-test60-h264": {
+      "codec": "h264",
+      "sha256": "6255a97b5fe21ce0b7190c846a148f81dcd895ed9d155c9e170f4a8a019e5da3",
+      "frames": [
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240,
+        240
+      ],
+      "render_fps": 140.59893976682835,
+      "received_fps": 92.90492299358488,
+      "bytes": [
+        8147417,
+        8289658,
+        8590173,
+        8295149,
+        8435257,
+        8069578,
+        8180531,
+        8324472,
+        8626248,
+        8304632
+      ],
+      "render_seconds": [
+        1.707933,
+        1.710689,
+        1.708438,
+        1.699849,
+        1.713055,
+        1.703958,
+        1.707665,
+        1.706933,
+        1.716758,
+        1.694552
+      ],
+      "arrival_seconds": [
+        4.298832641000001,
+        6.378528306,
+        8.686220003000003,
+        10.858122168000001,
+        12.93420936,
+        15.263931047999998,
+        17.890170966,
+        20.557541438,
+        23.327355323000003,
+        25.832861409999996
+      ]
+    }
+  },
+  "networkMbps": [
+    {
+      "connections": 1,
+      "mbps": 23.734
+    },
+    {
+      "connections": 2,
+      "mbps": 28.242
+    },
+    {
+      "connections": 4,
+      "mbps": 29.409
+    },
+    {
+      "connections": 2,
+      "mbps": 31.692
+    },
+    {
+      "connections": 1,
+      "mbps": 29.472
+    }
+  ],
+  "mpegPayloadSHA256": {
+    "sintel60-3loops-av1": "801fdc83ba7216c70ef16f27a0d7b3a575ccf034fdbe38b0c8bb512e7e5cdba0",
+    "sintel60-3loops-h264": "0772f38d489b6b7e1d3d48ee58b5066849d6ecec4d00af8bc2512b2bd9e000e6",
+    "testsrc2-120-or-retimed-av1": "e5de689f6b04bf1744bace39776d938c499de5ca2e5677a1ba2b85854da47673",
+    "testsrc2-120-or-retimed-h264": "c4d8d9a60800367378eaf79ed7e8a85ad550ae7f6adacb9a671fa440020b59e2",
+    "sintel-shared-av1-v": "75945b9c266837532b58b2945b5b9f022483be1aa568d276c37e1ee0e92953fa",
+    "sintel-shared-av1-a": "f1dbeb590fa285db1a89a3a969b448f9265be7e4f0433e80ebc184efaad667cc",
+    "sintel-shared-h264-v": "76189410d1c7818046b927ee444c9d23fd6b54789a103861522e344076540bc9",
+    "sintel-shared-h264-a": "f1dbeb590fa285db1a89a3a969b448f9265be7e4f0433e80ebc184efaad667cc"
+  },
+  "results": {
+    "rc1-test30-av1-replay-2x/threads4": {
+      "runs": 1,
+      "total": 960,
+      "dropped": 92,
+      "droppedPercent": 9.583,
+      "medianCompositorFps": 108.399,
+      "medianAnimationFps": 116.055,
+      "medianActualRate": 2,
+      "medianCpuCores": 1.153,
+      "medianWaitingMs": 0,
+      "minAhead": 2.382,
+      "samples": [
+        {
+          "wallSeconds": 8,
+          "mediaSeconds": 16.001,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 960,
+          "dropped": 92,
+          "droppedPercent": 9.583,
+          "compositorFps": 108.399,
+          "animationFps": 116.055,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 2.596,
+            "min": 2.382,
+            "end": 2.606
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.964,
+            "gpu": 0.154,
+            "other": 0.035,
+            "total": 1.153
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 1
+          },
+          "clock": "arrival_seconds"
+        }
+      ]
+    },
+    "rc1-test60-av1-replay-1x/threads4": {
+      "runs": 1,
+      "total": 2158,
+      "dropped": 34,
+      "droppedPercent": 1.576,
+      "medianCompositorFps": 118.214,
+      "medianAnimationFps": 118.216,
+      "medianActualRate": 1,
+      "medianCpuCores": 1.097,
+      "medianWaitingMs": 0,
+      "minAhead": 1.296,
+      "samples": [
+        {
+          "wallSeconds": 18,
+          "mediaSeconds": 18,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 2158,
+          "dropped": 34,
+          "droppedPercent": 1.576,
+          "compositorFps": 118.214,
+          "animationFps": 118.216,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 3.285,
+            "min": 1.296,
+            "end": 1.296
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.794,
+            "gpu": 0.171,
+            "other": 0.132,
+            "total": 1.097
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 4
+          },
+          "clock": "arrival_seconds"
+        }
+      ]
+    },
+    "rc1-test60-h264-replay-1x/threads4": {
+      "runs": 1,
+      "total": 2040,
+      "dropped": 50,
+      "droppedPercent": 2.451,
+      "medianCompositorFps": 110.748,
+      "medianAnimationFps": 117.646,
+      "medianActualRate": 0.945,
+      "medianCpuCores": 1.049,
+      "medianWaitingMs": 992.9,
+      "minAhead": 0.027,
+      "samples": [
+        {
+          "wallSeconds": 18,
+          "mediaSeconds": 17.007,
+          "rate": 1,
+          "effectiveRate": 0.945,
+          "total": 2040,
+          "dropped": 50,
+          "droppedPercent": 2.451,
+          "compositorFps": 110.748,
+          "animationFps": 117.646,
+          "waitingMs": 992.9,
+          "waits": [
+            {
+              "at": 13.261,
+              "ahead": 0.027
+            },
+            {
+              "at": 15.45,
+              "ahead": 0.043
+            }
+          ],
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 3.288,
+            "min": 0.027,
+            "end": 0.281
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.837,
+            "gpu": 0.163,
+            "other": 0.049,
+            "total": 1.049
+          },
+          "waitingCount": 2,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 4,
+            "audio.DEMUXER_UNDERFLOW": 1
+          },
+          "clock": "arrival_seconds"
+        }
+      ]
+    },
+    "sintel-60-new-trace-replay-2x/default": {
+      "runs": 2,
+      "total": 1907,
+      "dropped": 229,
+      "droppedPercent": 12.008,
+      "medianCompositorFps": 104.674,
+      "medianAnimationFps": 117.388,
+      "medianActualRate": 1.984,
+      "medianCpuCores": 1.756,
+      "medianWaitingMs": 77.45,
+      "minAhead": 1.997,
+      "samples": [
+        {
+          "wallSeconds": 8,
+          "mediaSeconds": 15.735,
+          "rate": 2,
+          "effectiveRate": 1.967,
+          "total": 947,
+          "dropped": 160,
+          "droppedPercent": 16.895,
+          "compositorFps": 97.99,
+          "animationFps": 117.018,
+          "waitingMs": 154.9,
+          "waits": [
+            {
+              "at": 6.127,
+              "ahead": 2.331
+            }
+          ],
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 4.576,
+            "min": 2.148,
+            "end": 2.852
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.755,
+            "gpu": 0.141,
+            "other": 0.032,
+            "total": 1.929
+          },
+          "waitingCount": 1,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 1
+          },
+          "clock": "arrival_seconds"
+        },
+        {
+          "wallSeconds": 8,
+          "mediaSeconds": 16,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 960,
+          "dropped": 69,
+          "droppedPercent": 7.188,
+          "compositorFps": 111.359,
+          "animationFps": 117.757,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 4.598,
+            "min": 1.997,
+            "end": 2.608
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.392,
+            "gpu": 0.16,
+            "other": 0.032,
+            "total": 1.584
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "clock": "arrival_seconds"
+        }
+      ]
+    },
+    "sintel-60-new-trace-replay-2x/threads4": {
+      "runs": 3,
+      "total": 2879,
+      "dropped": 266,
+      "droppedPercent": 9.239,
+      "medianCompositorFps": 107.488,
+      "medianAnimationFps": 117.969,
+      "medianActualRate": 2,
+      "medianCpuCores": 1.837,
+      "medianWaitingMs": 0,
+      "minAhead": 1.983,
+      "samples": [
+        {
+          "wallSeconds": 8,
+          "mediaSeconds": 16.001,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 960,
+          "dropped": 67,
+          "droppedPercent": 6.979,
+          "compositorFps": 111.849,
+          "animationFps": 119.365,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 4.598,
+            "min": 1.997,
+            "end": 2.608
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.552,
+            "gpu": 0.156,
+            "other": 0.036,
+            "total": 1.744
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 1
+          },
+          "clock": "arrival_seconds"
+        },
+        {
+          "wallSeconds": 8,
+          "mediaSeconds": 16.001,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 958,
+          "dropped": 102,
+          "droppedPercent": 10.647,
+          "compositorFps": 107.121,
+          "animationFps": 117.969,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 4.596,
+            "min": 1.996,
+            "end": 2.606
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.631,
+            "gpu": 0.181,
+            "other": 0.037,
+            "total": 1.849
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 2,
+            "video.DEMUXER_UNDERFLOW": 1
+          },
+          "clock": "arrival_seconds"
+        },
+        {
+          "wallSeconds": 8.004,
+          "mediaSeconds": 16.007,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 961,
+          "dropped": 97,
+          "droppedPercent": 10.094,
+          "compositorFps": 107.488,
+          "animationFps": 115.6,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 4.581,
+            "min": 1.983,
+            "end": 2.585
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.619,
+            "gpu": 0.179,
+            "other": 0.039,
+            "total": 1.837
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 2,
+            "video.DEMUXER_UNDERFLOW": 1
+          },
+          "clock": "arrival_seconds"
+        }
+      ]
+    },
+    "sintel-60-old-trace-replay-2x/default": {
+      "runs": 2,
+      "total": 1494,
+      "dropped": 255,
+      "droppedPercent": 17.068,
+      "medianCompositorFps": 80.895,
+      "medianAnimationFps": 119.005,
+      "medianActualRate": 1.556,
+      "medianCpuCores": 1.516,
+      "medianWaitingMs": 1802.35,
+      "minAhead": 0.131,
+      "samples": [
+        {
+          "wallSeconds": 8,
+          "mediaSeconds": 12.453,
+          "rate": 2,
+          "effectiveRate": 1.557,
+          "total": 747,
+          "dropped": 164,
+          "droppedPercent": 21.954,
+          "compositorFps": 76.395,
+          "animationFps": 119.887,
+          "waitingMs": 1801.2,
+          "waits": [
+            {
+              "at": 3.236,
+              "ahead": 0.131
+            },
+            {
+              "at": 4.762,
+              "ahead": 0.131
+            },
+            {
+              "at": 6.234,
+              "ahead": 0.144
+            },
+            {
+              "at": 7.67,
+              "ahead": 0.144
+            }
+          ],
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 2.598,
+            "min": 0.131,
+            "end": 0.144
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.649,
+            "gpu": 0.114,
+            "other": 0.022,
+            "total": 1.785
+          },
+          "waitingCount": 4,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 3,
+            "audio.DEMUXER_UNDERFLOW": 2
+          },
+          "clock": "render_seconds"
+        },
+        {
+          "wallSeconds": 8.004,
+          "mediaSeconds": 12.452,
+          "rate": 2,
+          "effectiveRate": 1.556,
+          "total": 747,
+          "dropped": 91,
+          "droppedPercent": 12.182,
+          "compositorFps": 85.396,
+          "animationFps": 118.124,
+          "waitingMs": 1803.5,
+          "waits": [
+            {
+              "at": 3.234,
+              "ahead": 0.131
+            },
+            {
+              "at": 4.748,
+              "ahead": 0.131
+            },
+            {
+              "at": 6.215,
+              "ahead": 0.142
+            },
+            {
+              "at": 7.668,
+              "ahead": 0.144
+            }
+          ],
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 2.597,
+            "min": 0.131,
+            "end": 0.144
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.107,
+            "gpu": 0.115,
+            "other": 0.026,
+            "total": 1.248
+          },
+          "waitingCount": 4,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 3
+          },
+          "clock": "render_seconds"
+        }
+      ]
+    },
+    "sintel-60-old-trace-replay-2x/threads4": {
+      "runs": 3,
+      "total": 2242,
+      "dropped": 236,
+      "droppedPercent": 10.526,
+      "medianCompositorFps": 87.225,
+      "medianAnimationFps": 117.257,
+      "medianActualRate": 1.556,
+      "medianCpuCores": 1.444,
+      "medianWaitingMs": 1802,
+      "minAhead": 0.131,
+      "samples": [
+        {
+          "wallSeconds": 8.001,
+          "mediaSeconds": 12.448,
+          "rate": 2,
+          "effectiveRate": 1.556,
+          "total": 748,
+          "dropped": 52,
+          "droppedPercent": 6.952,
+          "compositorFps": 90.713,
+          "animationFps": 119.116,
+          "waitingMs": 1802,
+          "waits": [
+            {
+              "at": 3.234,
+              "ahead": 0.131
+            },
+            {
+              "at": 4.743,
+              "ahead": 0.131
+            },
+            {
+              "at": 6.177,
+              "ahead": 0.144
+            },
+            {
+              "at": 7.666,
+              "ahead": 0.145
+            }
+          ],
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 2.593,
+            "min": 0.131,
+            "end": 0.145
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.225,
+            "gpu": 0.127,
+            "other": 0.03,
+            "total": 1.383
+          },
+          "waitingCount": 4,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 1,
+            "audio.DEMUXER_UNDERFLOW": 1
+          },
+          "clock": "render_seconds"
+        },
+        {
+          "wallSeconds": 8.002,
+          "mediaSeconds": 12.444,
+          "rate": 2,
+          "effectiveRate": 1.555,
+          "total": 747,
+          "dropped": 82,
+          "droppedPercent": 10.977,
+          "compositorFps": 87.225,
+          "animationFps": 116.944,
+          "waitingMs": 1803.8,
+          "waits": [
+            {
+              "at": 3.231,
+              "ahead": 0.131
+            },
+            {
+              "at": 4.712,
+              "ahead": 0.131
+            },
+            {
+              "at": 6.179,
+              "ahead": 0.144
+            },
+            {
+              "at": 7.68,
+              "ahead": 0.144
+            }
+          ],
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 2.588,
+            "min": 0.131,
+            "end": 0.144
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.265,
+            "gpu": 0.147,
+            "other": 0.031,
+            "total": 1.444
+          },
+          "waitingCount": 4,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "audio.DEMUXER_UNDERFLOW": 2,
+            "video.DECODER_UNDERFLOW": 1
+          },
+          "clock": "render_seconds"
+        },
+        {
+          "wallSeconds": 8.001,
+          "mediaSeconds": 12.451,
+          "rate": 2,
+          "effectiveRate": 1.556,
+          "total": 747,
+          "dropped": 102,
+          "droppedPercent": 13.655,
+          "compositorFps": 84.142,
+          "animationFps": 117.257,
+          "waitingMs": 1799.6,
+          "waits": [
+            {
+              "at": 3.235,
+              "ahead": 0.131
+            },
+            {
+              "at": 4.772,
+              "ahead": 0.131
+            },
+            {
+              "at": 6.2,
+              "ahead": 0.144
+            },
+            {
+              "at": 7.677,
+              "ahead": 0.142
+            }
+          ],
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 2.594,
+            "min": 0.131,
+            "end": 0.142
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.349,
+            "gpu": 0.147,
+            "other": 0.031,
+            "total": 1.528
+          },
+          "waitingCount": 4,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 3,
+            "audio.DEMUXER_UNDERFLOW": 1
+          },
+          "clock": "render_seconds"
+        }
+      ]
+    },
+    "sintel-long-60-av1-direct-2x/default": {
+      "runs": 3,
+      "total": 8363,
+      "dropped": 942,
+      "droppedPercent": 11.264,
+      "medianCompositorFps": 105.049,
+      "medianAnimationFps": 117.541,
+      "medianActualRate": 1.961,
+      "medianCpuCores": 1.919,
+      "medianWaitingMs": 484.2,
+      "minAhead": 10.621,
+      "samples": [
+        {
+          "wallSeconds": 24.003,
+          "mediaSeconds": 46.347,
+          "rate": 2,
+          "effectiveRate": 1.931,
+          "total": 2711,
+          "dropped": 407,
+          "droppedPercent": 15.013,
+          "compositorFps": 96.539,
+          "animationFps": 116.836,
+          "waitingMs": 859.4,
+          "waits": [
+            {
+              "at": 6.079,
+              "ahead": 46.456
+            },
+            {
+              "at": 16.401,
+              "ahead": 26.36
+            }
+          ],
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 58.614,
+            "min": 12.267,
+            "end": 12.267
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.816,
+            "gpu": 0.152,
+            "other": 0.037,
+            "total": 2.006
+          },
+          "waitingCount": 2,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 24,
+          "mediaSeconds": 48,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 2852,
+          "dropped": 251,
+          "droppedPercent": 8.801,
+          "compositorFps": 108.538,
+          "animationFps": 118.126,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.622,
+            "min": 10.621,
+            "end": 10.621
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.731,
+            "gpu": 0.154,
+            "other": 0.035,
+            "total": 1.919
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 5,
+            "video.DEMUXER_UNDERFLOW": 2
+          }
+        },
+        {
+          "wallSeconds": 24.001,
+          "mediaSeconds": 47.055,
+          "rate": 2,
+          "effectiveRate": 1.961,
+          "total": 2800,
+          "dropped": 284,
+          "droppedPercent": 10.143,
+          "compositorFps": 105.049,
+          "animationFps": 117.541,
+          "waitingMs": 484.2,
+          "waits": [
+            {
+              "at": 15.992,
+              "ahead": 26.64
+            },
+            {
+              "at": 23.912,
+              "ahead": 11.568
+            }
+          ],
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 58.623,
+            "min": 11.568,
+            "end": 11.568
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.682,
+            "gpu": 0.161,
+            "other": 0.039,
+            "total": 1.882
+          },
+          "waitingCount": 2,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 4,
+            "video.DEMUXER_UNDERFLOW": 2
+          }
+        }
+      ]
+    },
+    "sintel-long-60-av1-direct-2x/threads4": {
+      "runs": 1,
+      "total": 2859,
+      "dropped": 99,
+      "droppedPercent": 3.463,
+      "medianCompositorFps": 115.536,
+      "medianAnimationFps": 117.833,
+      "medianActualRate": 2,
+      "medianCpuCores": 1.647,
+      "medianWaitingMs": 0,
+      "minAhead": 10.6,
+      "samples": [
+        {
+          "wallSeconds": 24,
+          "mediaSeconds": 48.001,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 2859,
+          "dropped": 99,
+          "droppedPercent": 3.463,
+          "compositorFps": 115.536,
+          "animationFps": 117.833,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.601,
+            "min": 10.6,
+            "end": 10.6
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.422,
+            "gpu": 0.182,
+            "other": 0.042,
+            "total": 1.647
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 6,
+            "video.DECODER_UNDERFLOW": 1
+          }
+        }
+      ]
+    },
+    "sintel-long-60-av1-mse-2x/default": {
+      "runs": 2,
+      "total": 5702,
+      "dropped": 788,
+      "droppedPercent": 13.82,
+      "medianCompositorFps": 102.654,
+      "medianAnimationFps": 117.618,
+      "medianActualRate": 1.994,
+      "medianCpuCores": 1.902,
+      "medianWaitingMs": 83.1,
+      "minAhead": 10.6,
+      "samples": [
+        {
+          "wallSeconds": 24.002,
+          "mediaSeconds": 47.716,
+          "rate": 2,
+          "effectiveRate": 1.988,
+          "total": 2841,
+          "dropped": 450,
+          "droppedPercent": 15.839,
+          "compositorFps": 99.937,
+          "animationFps": 117.563,
+          "waitingMs": 166.2,
+          "waits": [
+            {
+              "at": 6.128,
+              "ahead": 46.363
+            }
+          ],
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 58.61,
+            "min": 10.894,
+            "end": 10.894
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.728,
+            "gpu": 0.148,
+            "other": 0.032,
+            "total": 1.908
+          },
+          "waitingCount": 1,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 6
+          }
+        },
+        {
+          "wallSeconds": 24.002,
+          "mediaSeconds": 48.01,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 2861,
+          "dropped": 338,
+          "droppedPercent": 11.814,
+          "compositorFps": 105.372,
+          "animationFps": 117.672,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.61,
+            "min": 10.6,
+            "end": 10.6
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.636,
+            "gpu": 0.155,
+            "other": 0.105,
+            "total": 1.896
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 6,
+            "video.DEMUXER_UNDERFLOW": 1
+          }
+        }
+      ]
+    },
+    "sintel-long-60-av1-mse-2x/threads4": {
+      "runs": 2,
+      "total": 5728,
+      "dropped": 460,
+      "droppedPercent": 8.031,
+      "medianCompositorFps": 109.892,
+      "medianAnimationFps": 118.273,
+      "medianActualRate": 2.0,
+      "medianCpuCores": 1.659,
+      "medianWaitingMs": 0.0,
+      "minAhead": 10.619,
+      "samples": [
+        {
+          "wallSeconds": 24.001,
+          "mediaSeconds": 48.006,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 2851,
+          "dropped": 234,
+          "droppedPercent": 8.208,
+          "compositorFps": 109.233,
+          "animationFps": 118.197,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.625,
+            "min": 10.619,
+            "end": 10.619
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.404,
+            "gpu": 0.167,
+            "other": 0.121,
+            "total": 1.691
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 5
+          }
+        },
+        {
+          "wallSeconds": 24.001,
+          "mediaSeconds": 48.007,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 2877,
+          "dropped": 226,
+          "droppedPercent": 7.855,
+          "compositorFps": 110.55,
+          "animationFps": 118.35,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.629,
+            "min": 10.623,
+            "end": 10.623
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.345,
+            "gpu": 0.166,
+            "other": 0.117,
+            "total": 1.628
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 2,
+            "video.DECODER_UNDERFLOW": 1
+          }
+        }
+      ]
+    },
+    "sintel-long-60-h264-direct-2x/default": {
+      "runs": 3,
+      "total": 8628,
+      "dropped": 323,
+      "droppedPercent": 3.744,
+      "medianCompositorFps": 116.865,
+      "medianAnimationFps": 117,
+      "medianActualRate": 1.998,
+      "medianCpuCores": 1.204,
+      "medianWaitingMs": 0,
+      "minAhead": 10.621,
+      "samples": [
+        {
+          "wallSeconds": 24.001,
+          "mediaSeconds": 47.922,
+          "rate": 2,
+          "effectiveRate": 1.997,
+          "total": 2872,
+          "dropped": 146,
+          "droppedPercent": 5.084,
+          "compositorFps": 116.83,
+          "animationFps": 117,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.615,
+            "min": 10.693,
+            "end": 10.693
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.033,
+            "gpu": 0.188,
+            "other": 0.045,
+            "total": 1.267
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 6
+          }
+        },
+        {
+          "wallSeconds": 24.001,
+          "mediaSeconds": 48.001,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 2878,
+          "dropped": 72,
+          "droppedPercent": 2.502,
+          "compositorFps": 117.791,
+          "animationFps": 117.793,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.622,
+            "min": 10.621,
+            "end": 10.621
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.923,
+            "gpu": 0.168,
+            "other": 0.11,
+            "total": 1.2
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 7
+          }
+        },
+        {
+          "wallSeconds": 24,
+          "mediaSeconds": 47.964,
+          "rate": 2,
+          "effectiveRate": 1.998,
+          "total": 2878,
+          "dropped": 105,
+          "droppedPercent": 3.648,
+          "compositorFps": 116.865,
+          "animationFps": 116.79,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.621,
+            "min": 10.657,
+            "end": 10.657
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.986,
+            "gpu": 0.177,
+            "other": 0.041,
+            "total": 1.204
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 6
+          }
+        }
+      ]
+    },
+    "sintel-long-60-h264-direct-2x/vaapi": {
+      "runs": 1,
+      "total": 2877,
+      "dropped": 36,
+      "droppedPercent": 1.251,
+      "medianCompositorFps": 118.475,
+      "medianAnimationFps": 118.475,
+      "medianActualRate": 2,
+      "medianCpuCores": 0.33,
+      "medianWaitingMs": 0,
+      "minAhead": 10.619,
+      "samples": [
+        {
+          "wallSeconds": 24,
+          "mediaSeconds": 48,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 2877,
+          "dropped": 36,
+          "droppedPercent": 1.251,
+          "compositorFps": 118.475,
+          "animationFps": 118.475,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.62,
+            "min": 10.619,
+            "end": 10.619
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.129,
+            "gpu": 0.159,
+            "other": 0.042,
+            "total": 0.33
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "VaapiVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 1,
+            "video.DEMUXER_UNDERFLOW": 1
+          }
+        }
+      ]
+    },
+    "sintel-long-60-h264-mse-2x/default": {
+      "runs": 2,
+      "total": 5760,
+      "dropped": 690,
+      "droppedPercent": 11.979,
+      "medianCompositorFps": 107.701,
+      "medianAnimationFps": 117.163,
+      "medianActualRate": 2.0,
+      "medianCpuCores": 1.279,
+      "medianWaitingMs": 0.0,
+      "minAhead": 10.596,
+      "samples": [
+        {
+          "wallSeconds": 24,
+          "mediaSeconds": 48.007,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 2880,
+          "dropped": 325,
+          "droppedPercent": 11.285,
+          "compositorFps": 108.157,
+          "animationFps": 117.368,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.625,
+            "min": 10.618,
+            "end": 10.618
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.023,
+            "gpu": 0.175,
+            "other": 0.039,
+            "total": 1.237
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 2
+          }
+        },
+        {
+          "wallSeconds": 24.001,
+          "mediaSeconds": 48.007,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 2880,
+          "dropped": 365,
+          "droppedPercent": 12.674,
+          "compositorFps": 107.245,
+          "animationFps": 116.959,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.603,
+            "min": 10.596,
+            "end": 10.596
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.091,
+            "gpu": 0.187,
+            "other": 0.044,
+            "total": 1.321
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 3
+          }
+        }
+      ]
+    },
+    "sintel-long-60-h264-mse-2x/vaapi": {
+      "runs": 3,
+      "total": 8642,
+      "dropped": 712,
+      "droppedPercent": 8.239,
+      "medianCompositorFps": 110.386,
+      "medianAnimationFps": 118.193,
+      "medianActualRate": 2,
+      "medianCpuCores": 0.376,
+      "medianWaitingMs": 0,
+      "minAhead": 10.589,
+      "samples": [
+        {
+          "wallSeconds": 24.002,
+          "mediaSeconds": 48.009,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 2880,
+          "dropped": 244,
+          "droppedPercent": 8.472,
+          "compositorFps": 110.355,
+          "animationFps": 117.822,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.626,
+            "min": 10.617,
+            "end": 10.617
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.121,
+            "gpu": 0.156,
+            "other": 0.134,
+            "total": 0.411
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "VaapiVideoDecoder"
+        },
+        {
+          "wallSeconds": 24,
+          "mediaSeconds": 48.012,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 2881,
+          "dropped": 240,
+          "droppedPercent": 8.33,
+          "compositorFps": 110.386,
+          "animationFps": 118.193,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.601,
+            "min": 10.589,
+            "end": 10.589
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.113,
+            "gpu": 0.149,
+            "other": 0.114,
+            "total": 0.376
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "VaapiVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 1
+          }
+        },
+        {
+          "wallSeconds": 24,
+          "mediaSeconds": 48.006,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 2881,
+          "dropped": 228,
+          "droppedPercent": 7.914,
+          "compositorFps": 110.767,
+          "animationFps": 118.652,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 58.626,
+            "min": 10.62,
+            "end": 10.62
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.114,
+            "gpu": 0.148,
+            "other": 0.112,
+            "total": 0.374
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "VaapiVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 1
+          }
+        }
+      ]
+    },
+    "sintel-separate-test/av1-audible": {
+      "runs": 2,
+      "total": 1919,
+      "dropped": 215,
+      "droppedPercent": 11.204,
+      "medianCompositorFps": 107.05,
+      "medianAnimationFps": 117.232,
+      "medianActualRate": 1.999,
+      "medianCpuCores": 1.913,
+      "medianWaitingMs": 0.0,
+      "minAhead": 2.624,
+      "samples": [
+        {
+          "wallSeconds": 8.001,
+          "mediaSeconds": 15.988,
+          "rate": 2,
+          "effectiveRate": 1.998,
+          "total": 959,
+          "dropped": 112,
+          "droppedPercent": 11.679,
+          "compositorFps": 106.464,
+          "animationFps": 116.295,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.653,
+            "min": 2.664,
+            "end": 2.664
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.735,
+            "gpu": 0.186,
+            "other": 0.047,
+            "total": 1.968
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 2
+          }
+        },
+        {
+          "wallSeconds": 8,
+          "mediaSeconds": 16.004,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 960,
+          "dropped": 103,
+          "droppedPercent": 10.729,
+          "compositorFps": 107.637,
+          "animationFps": 118.168,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.629,
+            "min": 2.624,
+            "end": 2.624
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.632,
+            "gpu": 0.181,
+            "other": 0.046,
+            "total": 1.859
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 1
+          }
+        }
+      ]
+    },
+    "sintel-separate-test/av1-muxed": {
+      "runs": 2,
+      "total": 1920,
+      "dropped": 129,
+      "droppedPercent": 6.719,
+      "medianCompositorFps": 112.096,
+      "medianAnimationFps": 118.982,
+      "medianActualRate": 2.0,
+      "medianCpuCores": 1.647,
+      "medianWaitingMs": 0.0,
+      "minAhead": 2.6,
+      "samples": [
+        {
+          "wallSeconds": 8,
+          "mediaSeconds": 16.001,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 960,
+          "dropped": 55,
+          "droppedPercent": 5.729,
+          "compositorFps": 113.148,
+          "animationFps": 119.417,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.606,
+            "min": 2.605,
+            "end": 2.605
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.398,
+            "gpu": 0.167,
+            "other": 0.071,
+            "total": 1.636
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 8.002,
+          "mediaSeconds": 16.003,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 960,
+          "dropped": 74,
+          "droppedPercent": 7.708,
+          "compositorFps": 111.043,
+          "animationFps": 118.547,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.604,
+            "min": 2.6,
+            "end": 2.6
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.456,
+            "gpu": 0.166,
+            "other": 0.036,
+            "total": 1.659
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-separate-test/av1-split": {
+      "runs": 2,
+      "total": 1920,
+      "dropped": 169,
+      "droppedPercent": 8.802,
+      "medianCompositorFps": 109.807,
+      "medianAnimationFps": 118.388,
+      "medianActualRate": 2.0,
+      "medianCpuCores": 1.825,
+      "medianWaitingMs": 0.0,
+      "minAhead": 2.603,
+      "samples": [
+        {
+          "wallSeconds": 8,
+          "mediaSeconds": 16,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 960,
+          "dropped": 65,
+          "droppedPercent": 6.771,
+          "compositorFps": 111.973,
+          "animationFps": 118.856,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.604,
+            "min": 2.603,
+            "end": 2.603
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.358,
+            "gpu": 0.165,
+            "other": 0.236,
+            "total": 1.759
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 8.003,
+          "mediaSeconds": 16.006,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 960,
+          "dropped": 104,
+          "droppedPercent": 10.833,
+          "compositorFps": 107.641,
+          "animationFps": 117.92,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.609,
+            "min": 2.603,
+            "end": 2.603
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.673,
+            "gpu": 0.178,
+            "other": 0.039,
+            "total": 1.89
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 2
+          }
+        }
+      ]
+    },
+    "sintel-separate-test/av1-video": {
+      "runs": 2,
+      "total": 1881,
+      "dropped": 80,
+      "droppedPercent": 4.253,
+      "medianCompositorFps": 114.29,
+      "medianAnimationFps": 116.737,
+      "medianActualRate": 1.953,
+      "medianCpuCores": 1.958,
+      "medianWaitingMs": 184.75,
+      "minAhead": 2.605,
+      "samples": [
+        {
+          "wallSeconds": 8.001,
+          "mediaSeconds": 15.884,
+          "rate": 2,
+          "effectiveRate": 1.985,
+          "total": 953,
+          "dropped": 29,
+          "droppedPercent": 3.043,
+          "compositorFps": 116.412,
+          "animationFps": 117.047,
+          "waitingMs": 58.2,
+          "waits": [
+            {
+              "at": 0.45,
+              "ahead": 17.59
+            }
+          ],
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 18.489,
+            "min": 2.605,
+            "end": 2.605
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.665,
+            "gpu": 0.193,
+            "other": 0.055,
+            "total": 1.913
+          },
+          "waitingCount": 1,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 8,
+          "mediaSeconds": 15.364,
+          "rate": 2,
+          "effectiveRate": 1.92,
+          "total": 928,
+          "dropped": 51,
+          "droppedPercent": 5.496,
+          "compositorFps": 112.168,
+          "animationFps": 116.427,
+          "waitingMs": 311.3,
+          "waits": [
+            {
+              "at": 0.135,
+              "ahead": 18.224
+            },
+            {
+              "at": 0.528,
+              "ahead": 17.444
+            },
+            {
+              "at": 0.956,
+              "ahead": 16.687
+            },
+            {
+              "at": 3.39,
+              "ahead": 11.942
+            },
+            {
+              "at": 3.672,
+              "ahead": 11.526
+            },
+            {
+              "at": 3.999,
+              "ahead": 11.005
+            }
+          ],
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 18.488,
+            "min": 3.124,
+            "end": 3.124
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.765,
+            "gpu": 0.195,
+            "other": 0.044,
+            "total": 2.004
+          },
+          "waitingCount": 6,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 1
+          }
+        }
+      ]
+    },
+    "sintel-short-60-av1-mse-2x/default": {
+      "runs": 2,
+      "total": 1682,
+      "dropped": 224,
+      "droppedPercent": 13.317,
+      "medianCompositorFps": 103.951,
+      "medianAnimationFps": 119.264,
+      "medianActualRate": 2.001,
+      "medianCpuCores": 2.111,
+      "medianWaitingMs": 0.0,
+      "minAhead": 4.602,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 841,
+          "dropped": 113,
+          "droppedPercent": 13.436,
+          "compositorFps": 103.831,
+          "animationFps": 119.587,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.609,
+            "min": 4.603,
+            "end": 4.603
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.846,
+            "gpu": 0.143,
+            "other": 0.071,
+            "total": 2.06
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 841,
+          "dropped": 111,
+          "droppedPercent": 13.199,
+          "compositorFps": 104.071,
+          "animationFps": 118.941,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.608,
+            "min": 4.602,
+            "end": 4.602
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.822,
+            "gpu": 0.141,
+            "other": 0.198,
+            "total": 2.161
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-short-60-av1-mse-2x/performanceCores": {
+      "runs": 2,
+      "total": 1680,
+      "dropped": 127,
+      "droppedPercent": 7.56,
+      "medianCompositorFps": 110.996,
+      "medianAnimationFps": 118.518,
+      "medianActualRate": 2.001,
+      "medianCpuCores": null,
+      "medianWaitingMs": 0.0,
+      "minAhead": 4.601,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 58,
+          "droppedPercent": 6.905,
+          "compositorFps": 111.645,
+          "animationFps": 119.233,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.608,
+            "min": 4.601,
+            "end": 4.601
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 69,
+          "droppedPercent": 8.214,
+          "compositorFps": 110.347,
+          "animationFps": 117.802,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.606,
+            "min": 4.601,
+            "end": 4.601
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-short-60-av1-mse-2x/performanceCores-threads4": {
+      "runs": 2,
+      "total": 1680,
+      "dropped": 118,
+      "droppedPercent": 7.024,
+      "medianCompositorFps": 111.311,
+      "medianAnimationFps": 118.48,
+      "medianActualRate": 2.001,
+      "medianCpuCores": null,
+      "medianWaitingMs": 0.0,
+      "minAhead": 4.602,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 54,
+          "droppedPercent": 6.429,
+          "compositorFps": 111.751,
+          "animationFps": 118.204,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.607,
+            "min": 4.602,
+            "end": 4.602
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 64,
+          "droppedPercent": 7.619,
+          "compositorFps": 110.872,
+          "animationFps": 118.755,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.609,
+            "min": 4.603,
+            "end": 4.603
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-short-60-av1-mse-2x/threads2": {
+      "runs": 2,
+      "total": 1680,
+      "dropped": 133,
+      "droppedPercent": 7.917,
+      "medianCompositorFps": 110.469,
+      "medianAnimationFps": 117.362,
+      "medianActualRate": 2.001,
+      "medianCpuCores": 1.516,
+      "medianWaitingMs": 0.0,
+      "minAhead": 4.6,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 73,
+          "droppedPercent": 8.69,
+          "compositorFps": 109.478,
+          "animationFps": 116.941,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.606,
+            "min": 4.6,
+            "end": 4.6
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.191,
+            "gpu": 0.163,
+            "other": 0.073,
+            "total": 1.426
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 60,
+          "droppedPercent": 7.143,
+          "compositorFps": 111.459,
+          "animationFps": 117.782,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.609,
+            "min": 4.603,
+            "end": 4.603
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.205,
+            "gpu": 0.167,
+            "other": 0.236,
+            "total": 1.607
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-short-60-av1-mse-2x/threads3": {
+      "runs": 2,
+      "total": 1682,
+      "dropped": 118,
+      "droppedPercent": 7.015,
+      "medianCompositorFps": 111.655,
+      "medianAnimationFps": 118.038,
+      "medianActualRate": 2.001,
+      "medianCpuCores": 1.571,
+      "medianWaitingMs": 0.0,
+      "minAhead": 4.6,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 841,
+          "dropped": 54,
+          "droppedPercent": 6.421,
+          "compositorFps": 112.234,
+          "animationFps": 118.544,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.607,
+            "min": 4.601,
+            "end": 4.601
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.257,
+            "gpu": 0.17,
+            "other": 0.074,
+            "total": 1.501
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 841,
+          "dropped": 64,
+          "droppedPercent": 7.61,
+          "compositorFps": 111.076,
+          "animationFps": 117.533,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.606,
+            "min": 4.6,
+            "end": 4.6
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.236,
+            "gpu": 0.16,
+            "other": 0.244,
+            "total": 1.64
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-short-60-av1-mse-2x/threads4": {
+      "runs": 2,
+      "total": 1682,
+      "dropped": 114,
+      "droppedPercent": 6.778,
+      "medianCompositorFps": 111.97,
+      "medianAnimationFps": 119.28,
+      "medianActualRate": 2.001,
+      "medianCpuCores": 1.688,
+      "medianWaitingMs": 0.0,
+      "minAhead": 4.6,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 841,
+          "dropped": 58,
+          "droppedPercent": 6.897,
+          "compositorFps": 111.86,
+          "animationFps": 118.891,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.606,
+            "min": 4.6,
+            "end": 4.6
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.382,
+            "gpu": 0.163,
+            "other": 0.077,
+            "total": 1.622
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 841,
+          "dropped": 56,
+          "droppedPercent": 6.659,
+          "compositorFps": 112.08,
+          "animationFps": 119.668,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.609,
+            "min": 4.603,
+            "end": 4.603
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.399,
+            "gpu": 0.158,
+            "other": 0.197,
+            "total": 1.754
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-short-60-av1-mse-2x/threads5": {
+      "runs": 2,
+      "total": 1680,
+      "dropped": 155,
+      "droppedPercent": 9.226,
+      "medianCompositorFps": 109.123,
+      "medianAnimationFps": 119.215,
+      "medianActualRate": 2.001,
+      "medianCpuCores": 1.817,
+      "medianWaitingMs": 0.0,
+      "minAhead": 4.601,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 89,
+          "droppedPercent": 10.595,
+          "compositorFps": 107.655,
+          "animationFps": 119.252,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.607,
+            "min": 4.601,
+            "end": 4.601
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.526,
+            "gpu": 0.146,
+            "other": 0.081,
+            "total": 1.753
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 66,
+          "droppedPercent": 7.857,
+          "compositorFps": 110.591,
+          "animationFps": 119.179,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.608,
+            "min": 4.601,
+            "end": 4.601
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.467,
+            "gpu": 0.153,
+            "other": 0.261,
+            "total": 1.881
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-short-60-av1-mse-2x/threads6": {
+      "runs": 2,
+      "total": 1680,
+      "dropped": 126,
+      "droppedPercent": 7.5,
+      "medianCompositorFps": 111.007,
+      "medianAnimationFps": 118.089,
+      "medianActualRate": 2.001,
+      "medianCpuCores": 1.738,
+      "medianWaitingMs": 0.0,
+      "minAhead": 4.601,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 58,
+          "droppedPercent": 6.905,
+          "compositorFps": 111.716,
+          "animationFps": 117.842,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.607,
+            "min": 4.601,
+            "end": 4.601
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.506,
+            "gpu": 0.154,
+            "other": 0.076,
+            "total": 1.735
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 68,
+          "droppedPercent": 8.095,
+          "compositorFps": 110.298,
+          "animationFps": 118.336,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.607,
+            "min": 4.601,
+            "end": 4.601
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.319,
+            "gpu": 0.158,
+            "other": 0.263,
+            "total": 1.74
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-short-60-av1-mse-2x/threads7": {
+      "runs": 2,
+      "total": 1682,
+      "dropped": 141,
+      "droppedPercent": 8.383,
+      "medianCompositorFps": 109.886,
+      "medianAnimationFps": 118.827,
+      "medianActualRate": 2.001,
+      "medianCpuCores": 1.883,
+      "medianWaitingMs": 0.0,
+      "minAhead": 4.602,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 841,
+          "dropped": 89,
+          "droppedPercent": 10.583,
+          "compositorFps": 107.302,
+          "animationFps": 119.18,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.607,
+            "min": 4.602,
+            "end": 4.602
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.688,
+            "gpu": 0.154,
+            "other": 0.074,
+            "total": 1.916
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 841,
+          "dropped": 52,
+          "droppedPercent": 6.183,
+          "compositorFps": 112.47,
+          "animationFps": 118.473,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.608,
+            "min": 4.603,
+            "end": 4.603
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.424,
+            "gpu": 0.157,
+            "other": 0.27,
+            "total": 1.85
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-short-60-av1-mse-2x/threads8": {
+      "runs": 2,
+      "total": 1680,
+      "dropped": 137,
+      "droppedPercent": 8.155,
+      "medianCompositorFps": 110.204,
+      "medianAnimationFps": 118.359,
+      "medianActualRate": 2.001,
+      "medianCpuCores": 1.731,
+      "medianWaitingMs": 0.0,
+      "minAhead": 4.586,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 70,
+          "droppedPercent": 8.333,
+          "compositorFps": 109.878,
+          "animationFps": 118.61,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.592,
+            "min": 4.586,
+            "end": 4.586
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.466,
+            "gpu": 0.158,
+            "other": 0.076,
+            "total": 1.7
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 67,
+          "droppedPercent": 7.976,
+          "compositorFps": 110.53,
+          "animationFps": 118.109,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.609,
+            "min": 4.603,
+            "end": 4.603
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.356,
+            "gpu": 0.151,
+            "other": 0.254,
+            "total": 1.762
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-short-60-av1-mse-2x/xwayland-default": {
+      "runs": 2,
+      "total": 1681,
+      "dropped": 142,
+      "droppedPercent": 8.447,
+      "medianCompositorFps": 109.835,
+      "medianAnimationFps": 118.849,
+      "medianActualRate": 2.001,
+      "medianCpuCores": 1.791,
+      "medianWaitingMs": 0.0,
+      "minAhead": 4.6,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 88,
+          "droppedPercent": 10.476,
+          "compositorFps": 107.416,
+          "animationFps": 119.141,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.609,
+            "min": 4.603,
+            "end": 4.603
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.538,
+            "gpu": 0.134,
+            "other": 0.04,
+            "total": 1.712
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 2
+          }
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 841,
+          "dropped": 54,
+          "droppedPercent": 6.421,
+          "compositorFps": 112.255,
+          "animationFps": 118.556,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.606,
+            "min": 4.6,
+            "end": 4.6
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.572,
+            "gpu": 0.136,
+            "other": 0.163,
+            "total": 1.87
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 1
+          }
+        }
+      ]
+    },
+    "sintel-short-60-av1-mse-2x/xwayland-threads4": {
+      "runs": 2,
+      "total": 1682,
+      "dropped": 118,
+      "droppedPercent": 7.015,
+      "medianCompositorFps": 111.801,
+      "medianAnimationFps": 119.669,
+      "medianActualRate": 2.001,
+      "medianCpuCores": 1.778,
+      "medianWaitingMs": 0.0,
+      "minAhead": 4.58,
+      "samples": [
+        {
+          "wallSeconds": 7.005,
+          "mediaSeconds": 14.016,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 842,
+          "dropped": 52,
+          "droppedPercent": 6.176,
+          "compositorFps": 112.776,
+          "animationFps": 120.063,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.596,
+            "min": 4.58,
+            "end": 4.58
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.579,
+            "gpu": 0.165,
+            "other": 0.043,
+            "total": 1.787
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 66,
+          "droppedPercent": 7.857,
+          "compositorFps": 110.826,
+          "animationFps": 119.275,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.609,
+            "min": 4.603,
+            "end": 4.603
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.375,
+            "gpu": 0.156,
+            "other": 0.24,
+            "total": 1.77
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-startup-60-av1-mse-1x/default": {
+      "runs": 3,
+      "total": 1256,
+      "dropped": 9,
+      "droppedPercent": 0.717,
+      "medianCompositorFps": 59.558,
+      "medianAnimationFps": 118.808,
+      "medianActualRate": 1,
+      "medianCpuCores": null,
+      "medianWaitingMs": 0,
+      "minAhead": 12.295,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 7,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 419,
+          "dropped": 2,
+          "droppedPercent": 0.477,
+          "compositorFps": 59.558,
+          "animationFps": 118.808,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.296,
+            "min": 12.295,
+            "end": 12.295
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 7,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 418,
+          "dropped": 0,
+          "droppedPercent": 0,
+          "compositorFps": 59.725,
+          "animationFps": 119.456,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.301,
+            "min": 12.301,
+            "end": 12.301
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7.001,
+          "mediaSeconds": 7,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 419,
+          "dropped": 7,
+          "droppedPercent": 1.671,
+          "compositorFps": 58.933,
+          "animationFps": 117.877,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.3,
+            "min": 12.299,
+            "end": 12.299
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-startup-60-av1-mse-2x/default": {
+      "runs": 3,
+      "total": 2464,
+      "dropped": 505,
+      "droppedPercent": 20.495,
+      "medianCompositorFps": 92.754,
+      "medianAnimationFps": 117.096,
+      "medianActualRate": 1.977,
+      "medianCpuCores": null,
+      "medianWaitingMs": 90.2,
+      "minAhead": 4.601,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.007,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 839,
+          "dropped": 139,
+          "droppedPercent": 16.567,
+          "compositorFps": 100.056,
+          "animationFps": 117.575,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.608,
+            "min": 4.601,
+            "end": 4.601
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7.004,
+          "mediaSeconds": 13.849,
+          "rate": 2,
+          "effectiveRate": 1.977,
+          "total": 831,
+          "dropped": 178,
+          "droppedPercent": 21.42,
+          "compositorFps": 92.754,
+          "animationFps": 117.096,
+          "waitingMs": 90.2,
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 18.601,
+            "min": 4.753,
+            "end": 4.753
+          },
+          "waitingCount": 1,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        },
+        {
+          "wallSeconds": 7.001,
+          "mediaSeconds": 13.213,
+          "rate": 2,
+          "effectiveRate": 1.887,
+          "total": 794,
+          "dropped": 188,
+          "droppedPercent": 23.678,
+          "compositorFps": 85.976,
+          "animationFps": 116.452,
+          "waitingMs": 416.9,
+          "minReadyState": 2,
+          "mediaAheadSeconds": {
+            "start": 18.609,
+            "min": 5.396,
+            "end": 5.396
+          },
+          "waitingCount": 1,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "sintel-startup-60-h264-mse-1x/default": {
+      "runs": 3,
+      "total": 1256,
+      "dropped": 7,
+      "droppedPercent": 0.557,
+      "medianCompositorFps": 59.619,
+      "medianAnimationFps": 118.883,
+      "medianActualRate": 1,
+      "medianCpuCores": null,
+      "medianWaitingMs": 0,
+      "minAhead": 12.298,
+      "samples": [
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 7,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 419,
+          "dropped": 2,
+          "droppedPercent": 0.477,
+          "compositorFps": 59.619,
+          "animationFps": 119.385,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.3,
+            "min": 12.3,
+            "end": 12.3
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 7,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 418,
+          "dropped": 1,
+          "droppedPercent": 0.239,
+          "compositorFps": 59.655,
+          "animationFps": 118.883,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.3,
+            "min": 12.3,
+            "end": 12.3
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 7,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 419,
+          "dropped": 4,
+          "droppedPercent": 0.955,
+          "compositorFps": 59.313,
+          "animationFps": 117.746,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.298,
+            "min": 12.298,
+            "end": 12.298
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder"
+        }
+      ]
+    },
+    "sintel-startup-60-h264-mse-2x/default": {
+      "runs": 3,
+      "total": 2518,
+      "dropped": 270,
+      "droppedPercent": 10.723,
+      "medianCompositorFps": 109.494,
+      "medianAnimationFps": 117.45,
+      "medianActualRate": 2.001,
+      "medianCpuCores": null,
+      "medianWaitingMs": 0,
+      "minAhead": 4.587,
+      "samples": [
+        {
+          "wallSeconds": 7.004,
+          "mediaSeconds": 13.961,
+          "rate": 2,
+          "effectiveRate": 1.993,
+          "total": 838,
+          "dropped": 77,
+          "droppedPercent": 9.189,
+          "compositorFps": 109.494,
+          "animationFps": 118.163,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.607,
+            "min": 4.647,
+            "end": 4.647
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder"
+        },
+        {
+          "wallSeconds": 7.005,
+          "mediaSeconds": 14.019,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 114,
+          "droppedPercent": 13.571,
+          "compositorFps": 107.522,
+          "animationFps": 115.448,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.606,
+            "min": 4.587,
+            "end": 4.587
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder"
+        },
+        {
+          "wallSeconds": 7,
+          "mediaSeconds": 14.006,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 840,
+          "dropped": 79,
+          "droppedPercent": 9.405,
+          "compositorFps": 110.437,
+          "animationFps": 117.45,
+          "waitingMs": 0,
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 18.609,
+            "min": 4.604,
+            "end": 4.604
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder"
+        }
+      ]
+    },
+    "testsrc2-120-av1-mse-1x/default": {
+      "runs": 2,
+      "total": 2881,
+      "dropped": 113,
+      "droppedPercent": 3.922,
+      "medianCompositorFps": 116.34,
+      "medianAnimationFps": 116.347,
+      "medianActualRate": 1.0,
+      "medianCpuCores": 1.414,
+      "medianWaitingMs": 0.0,
+      "minAhead": 7.296,
+      "samples": [
+        {
+          "wallSeconds": 12.002,
+          "mediaSeconds": 12.001,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1439,
+          "dropped": 83,
+          "droppedPercent": 5.768,
+          "compositorFps": 114.832,
+          "animationFps": 114.843,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.297,
+            "min": 7.296,
+            "end": 7.296
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.174,
+            "gpu": 0.196,
+            "other": 0.043,
+            "total": 1.414
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 2
+          }
+        },
+        {
+          "wallSeconds": 12,
+          "mediaSeconds": 12,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1442,
+          "dropped": 30,
+          "droppedPercent": 2.08,
+          "compositorFps": 117.849,
+          "animationFps": 117.851,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.299,
+            "min": 7.299,
+            "end": 7.299
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.193,
+            "gpu": 0.182,
+            "other": 0.039,
+            "total": 1.415
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 4
+          }
+        }
+      ]
+    },
+    "testsrc2-120-av1-mse-1x/threads4": {
+      "runs": 1,
+      "total": 1439,
+      "dropped": 47,
+      "droppedPercent": 3.266,
+      "medianCompositorFps": 116.811,
+      "medianAnimationFps": 116.817,
+      "medianActualRate": 1,
+      "medianCpuCores": 1.22,
+      "medianWaitingMs": 0,
+      "minAhead": 7.296,
+      "samples": [
+        {
+          "wallSeconds": 12.001,
+          "mediaSeconds": 12,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1439,
+          "dropped": 47,
+          "droppedPercent": 3.266,
+          "compositorFps": 116.811,
+          "animationFps": 116.817,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.296,
+            "min": 7.296,
+            "end": 7.296
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.99,
+            "gpu": 0.189,
+            "other": 0.041,
+            "total": 1.22
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 1
+          }
+        }
+      ]
+    },
+    "testsrc2-120-av1-replay-1x/default": {
+      "runs": 1,
+      "total": 1922,
+      "dropped": 71,
+      "droppedPercent": 3.694,
+      "medianCompositorFps": 116.402,
+      "medianAnimationFps": 116.405,
+      "medianActualRate": 1,
+      "medianCpuCores": 1.245,
+      "medianWaitingMs": 0,
+      "minAhead": 2.385,
+      "samples": [
+        {
+          "wallSeconds": 16,
+          "mediaSeconds": 16.001,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1922,
+          "dropped": 71,
+          "droppedPercent": 3.694,
+          "compositorFps": 116.402,
+          "animationFps": 116.405,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 3.286,
+            "min": 2.385,
+            "end": 3.296
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.027,
+            "gpu": 0.179,
+            "other": 0.039,
+            "total": 1.245
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 2
+          },
+          "clock": "arrival_seconds"
+        }
+      ]
+    },
+    "testsrc2-120-av1-replay-1x/threads4": {
+      "runs": 1,
+      "total": 1921,
+      "dropped": 95,
+      "droppedPercent": 4.945,
+      "medianCompositorFps": 116.246,
+      "medianAnimationFps": 116.124,
+      "medianActualRate": 1,
+      "medianCpuCores": 1.295,
+      "medianWaitingMs": 0,
+      "minAhead": 2.375,
+      "samples": [
+        {
+          "wallSeconds": 16.002,
+          "mediaSeconds": 16.001,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1921,
+          "dropped": 95,
+          "droppedPercent": 4.945,
+          "compositorFps": 116.246,
+          "animationFps": 116.124,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 3.276,
+            "min": 2.375,
+            "end": 3.285
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.05,
+            "gpu": 0.201,
+            "other": 0.044,
+            "total": 1.295
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 1
+          },
+          "clock": "arrival_seconds"
+        }
+      ]
+    },
+    "testsrc2-120-h264-mse-1x/default": {
+      "runs": 2,
+      "total": 2876,
+      "dropped": 180,
+      "droppedPercent": 6.259,
+      "medianCompositorFps": 115.778,
+      "medianAnimationFps": 115.491,
+      "medianActualRate": 1.0,
+      "medianCpuCores": 1.202,
+      "medianWaitingMs": 0.0,
+      "minAhead": 7.285,
+      "samples": [
+        {
+          "wallSeconds": 12,
+          "mediaSeconds": 12,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1437,
+          "dropped": 127,
+          "droppedPercent": 8.838,
+          "compositorFps": 114.414,
+          "animationFps": 114.171,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.3,
+            "min": 7.3,
+            "end": 7.3
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 1.009,
+            "gpu": 0.197,
+            "other": 0.042,
+            "total": 1.248
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder"
+        },
+        {
+          "wallSeconds": 12.004,
+          "mediaSeconds": 12.004,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1439,
+          "dropped": 53,
+          "droppedPercent": 3.683,
+          "compositorFps": 117.141,
+          "animationFps": 116.811,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.288,
+            "min": 7.285,
+            "end": 7.285
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.934,
+            "gpu": 0.181,
+            "other": 0.041,
+            "total": 1.156
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 4
+          }
+        }
+      ]
+    },
+    "testsrc2-120-h264-mse-1x/threads4": {
+      "runs": 2,
+      "total": 2877,
+      "dropped": 55,
+      "droppedPercent": 1.912,
+      "medianCompositorFps": 118.975,
+      "medianAnimationFps": 118.809,
+      "medianActualRate": 1.0,
+      "medianCpuCores": 1.174,
+      "medianWaitingMs": 0.0,
+      "minAhead": 7.299,
+      "samples": [
+        {
+          "wallSeconds": 12,
+          "mediaSeconds": 12,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1439,
+          "dropped": 3,
+          "droppedPercent": 0.208,
+          "compositorFps": 119.828,
+          "animationFps": 119.744,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.299,
+            "min": 7.299,
+            "end": 7.299
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.934,
+            "gpu": 0.175,
+            "other": 0.038,
+            "total": 1.147
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder"
+        },
+        {
+          "wallSeconds": 12.002,
+          "mediaSeconds": 12,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1438,
+          "dropped": 52,
+          "droppedPercent": 3.616,
+          "compositorFps": 118.121,
+          "animationFps": 117.875,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.299,
+            "min": 7.299,
+            "end": 7.299
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.976,
+            "gpu": 0.186,
+            "other": 0.04,
+            "total": 1.201
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 4
+          }
+        }
+      ]
+    },
+    "testsrc2-120-h264-mse-1x/vaapi": {
+      "runs": 2,
+      "total": 2878,
+      "dropped": 116,
+      "droppedPercent": 4.031,
+      "medianCompositorFps": 116.113,
+      "medianAnimationFps": 116.036,
+      "medianActualRate": 1.0,
+      "medianCpuCores": 0.282,
+      "medianWaitingMs": 0.0,
+      "minAhead": 7.289,
+      "samples": [
+        {
+          "wallSeconds": 12.001,
+          "mediaSeconds": 12.001,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1441,
+          "dropped": 101,
+          "droppedPercent": 7.009,
+          "compositorFps": 113.764,
+          "animationFps": 113.609,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.29,
+            "min": 7.289,
+            "end": 7.289
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.102,
+            "gpu": 0.165,
+            "other": 0.042,
+            "total": 0.31
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "VaapiVideoDecoder"
+        },
+        {
+          "wallSeconds": 12,
+          "mediaSeconds": 12,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1437,
+          "dropped": 15,
+          "droppedPercent": 1.044,
+          "compositorFps": 118.462,
+          "animationFps": 118.463,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 19.3,
+            "min": 7.3,
+            "end": 7.3
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.086,
+            "gpu": 0.135,
+            "other": 0.034,
+            "total": 0.255
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "VaapiVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 2
+          }
+        }
+      ]
+    },
+    "testsrc2-120-h264-replay-1x/default": {
+      "runs": 1,
+      "total": 1919,
+      "dropped": 72,
+      "droppedPercent": 3.752,
+      "medianCompositorFps": 116.498,
+      "medianAnimationFps": 116.308,
+      "medianActualRate": 1,
+      "medianCpuCores": 1.002,
+      "medianWaitingMs": 0,
+      "minAhead": 1.882,
+      "samples": [
+        {
+          "wallSeconds": 16.001,
+          "mediaSeconds": 16.002,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1919,
+          "dropped": 72,
+          "droppedPercent": 3.752,
+          "compositorFps": 116.498,
+          "animationFps": 116.308,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 3.284,
+            "min": 1.882,
+            "end": 3.293
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.8,
+            "gpu": 0.165,
+            "other": 0.037,
+            "total": 1.002
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 2
+          },
+          "clock": "arrival_seconds"
+        }
+      ]
+    },
+    "testsrc2-120-h264-replay-1x/threads4": {
+      "runs": 1,
+      "total": 1921,
+      "dropped": 110,
+      "droppedPercent": 5.726,
+      "medianCompositorFps": 115.688,
+      "medianAnimationFps": 115.565,
+      "medianActualRate": 1,
+      "medianCpuCores": 1.202,
+      "medianWaitingMs": 0,
+      "minAhead": 1.885,
+      "samples": [
+        {
+          "wallSeconds": 16.001,
+          "mediaSeconds": 16,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1921,
+          "dropped": 110,
+          "droppedPercent": 5.726,
+          "compositorFps": 115.688,
+          "animationFps": 115.565,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 3.286,
+            "min": 1.885,
+            "end": 3.297
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.969,
+            "gpu": 0.191,
+            "other": 0.042,
+            "total": 1.202
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 3
+          },
+          "clock": "arrival_seconds"
+        }
+      ]
+    },
+    "testsrc2-120-h264-replay-1x/vaapi": {
+      "runs": 1,
+      "total": 1920,
+      "dropped": 55,
+      "droppedPercent": 2.865,
+      "medianCompositorFps": 117.501,
+      "medianAnimationFps": 117.443,
+      "medianActualRate": 1,
+      "medianCpuCores": 0.312,
+      "medianWaitingMs": 0,
+      "minAhead": 1.887,
+      "samples": [
+        {
+          "wallSeconds": 16.003,
+          "mediaSeconds": 16.003,
+          "rate": 1,
+          "effectiveRate": 1,
+          "total": 1920,
+          "dropped": 55,
+          "droppedPercent": 2.865,
+          "compositorFps": 117.501,
+          "animationFps": 117.443,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 3.284,
+            "min": 1.887,
+            "end": 3.292
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.105,
+            "gpu": 0.166,
+            "other": 0.041,
+            "total": 0.312
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "VaapiVideoDecoder",
+          "underflowReasons": {
+            "video.DECODER_UNDERFLOW": 1
+          },
+          "clock": "arrival_seconds"
+        }
+      ]
+    },
+    "testsrc2-retimed-60-av1-mse-2x/default": {
+      "runs": 1,
+      "total": 1441,
+      "dropped": 97,
+      "droppedPercent": 6.731,
+      "medianCompositorFps": 111.989,
+      "medianAnimationFps": 118.496,
+      "medianActualRate": 2.001,
+      "medianCpuCores": 1.222,
+      "medianWaitingMs": 0,
+      "minAhead": 14.594,
+      "samples": [
+        {
+          "wallSeconds": 12.001,
+          "mediaSeconds": 24.017,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 1441,
+          "dropped": 97,
+          "droppedPercent": 6.731,
+          "compositorFps": 111.989,
+          "animationFps": 118.496,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 38.611,
+            "min": 14.594,
+            "end": 14.594
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.981,
+            "gpu": 0.168,
+            "other": 0.073,
+            "total": 1.222
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "testsrc2-retimed-60-av1-mse-2x/threads4": {
+      "runs": 1,
+      "total": 1440,
+      "dropped": 98,
+      "droppedPercent": 6.806,
+      "medianCompositorFps": 111.985,
+      "medianAnimationFps": 118.246,
+      "medianActualRate": 2.001,
+      "medianCpuCores": 1.138,
+      "medianWaitingMs": 0,
+      "minAhead": 14.612,
+      "samples": [
+        {
+          "wallSeconds": 12,
+          "mediaSeconds": 24.009,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 1440,
+          "dropped": 98,
+          "droppedPercent": 6.806,
+          "compositorFps": 111.985,
+          "animationFps": 118.246,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 38.62,
+            "min": 14.612,
+            "end": 14.612
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.901,
+            "gpu": 0.167,
+            "other": 0.07,
+            "total": 1.138
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "Dav1dVideoDecoder"
+        }
+      ]
+    },
+    "testsrc2-retimed-60-h264-mse-2x/default": {
+      "runs": 1,
+      "total": 1440,
+      "dropped": 110,
+      "droppedPercent": 7.639,
+      "medianCompositorFps": 111.233,
+      "medianAnimationFps": 117.997,
+      "medianActualRate": 2.001,
+      "medianCpuCores": 1.137,
+      "medianWaitingMs": 0,
+      "minAhead": 14.609,
+      "samples": [
+        {
+          "wallSeconds": 12,
+          "mediaSeconds": 24.009,
+          "rate": 2,
+          "effectiveRate": 2.001,
+          "total": 1440,
+          "dropped": 110,
+          "droppedPercent": 7.639,
+          "compositorFps": 111.233,
+          "animationFps": 117.997,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 38.617,
+            "min": 14.609,
+            "end": 14.609
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.807,
+            "gpu": 0.159,
+            "other": 0.171,
+            "total": 1.137
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 2
+          }
+        }
+      ]
+    },
+    "testsrc2-retimed-60-h264-mse-2x/threads4": {
+      "runs": 1,
+      "total": 1441,
+      "dropped": 123,
+      "droppedPercent": 8.536,
+      "medianCompositorFps": 110.268,
+      "medianAnimationFps": 117.792,
+      "medianActualRate": 2,
+      "medianCpuCores": 1.207,
+      "medianWaitingMs": 0,
+      "minAhead": 14.598,
+      "samples": [
+        {
+          "wallSeconds": 12.008,
+          "mediaSeconds": 24.021,
+          "rate": 2,
+          "effectiveRate": 2,
+          "total": 1441,
+          "dropped": 123,
+          "droppedPercent": 8.536,
+          "compositorFps": 110.268,
+          "animationFps": 117.792,
+          "waitingMs": 0,
+          "waits": [],
+          "minReadyState": 4,
+          "mediaAheadSeconds": {
+            "start": 38.619,
+            "min": 14.598,
+            "end": 14.598
+          },
+          "focused": true,
+          "cpuCores": {
+            "renderer": 0.952,
+            "gpu": 0.161,
+            "other": 0.093,
+            "total": 1.207
+          },
+          "waitingCount": 0,
+          "longTasks": 0,
+          "decoder": "FFmpegVideoDecoder",
+          "underflowReasons": {
+            "video.DEMUXER_UNDERFLOW": 1
+          }
+        }
+      ]
+    }
+  },
+  "excluded": [
+    {
+      "test": "baseline1/old-av1-mse-2x-1",
+      "reason": "not a modeld-equivalent recording, remux lacked mehd"
+    },
+    {
+      "test": "baseline1/old-h264-mse-2x-1",
+      "reason": "not a modeld-equivalent recording, remux lacked mehd"
+    },
+    {
+      "test": "t4-r1/old-av1-mse-2x-1",
+      "reason": "unfocused or interrupted window"
+    },
+    {
+      "test": "t4-r1/r1-test60-av1-mse-1x-1",
+      "reason": "unfocused or interrupted window"
+    },
+    {
+      "test": "x11-main/old-av1-mse-2x-1",
+      "reason": "not a modeld-equivalent recording, remux lacked mehd"
+    }
+  ],
+  "nativePublicSamples": {
+    "BV137sU6pEcr": {
+      "browser": "Chrome/159.0.8154.58",
+      "selected": {
+        "type": "native",
+        "fps": 30,
+        "bandwidthBps": 645991,
+        "qualityId": 80
+      },
+      "gpuVideoDecode": "enabled",
+      "hardwareProfiles": [],
+      "mode": "playing-tab",
+      "recording": null,
+      "replay": null,
+      "prediction": null,
+      "players": [
+        {
+          "kVideoDecoderName": "Dav1dVideoDecoder",
+          "codecs": [
+            "av1"
+          ],
+          "kResolution": "1920x1080",
+          "kIsPlatformVideoDecoder": "false"
+        },
+        {
+          "kVideoDecoderName": "Dav1dVideoDecoder",
+          "codecs": [
+            "av1"
+          ],
+          "kResolution": "640x360",
+          "kIsPlatformVideoDecoder": "false"
+        }
+      ],
+      "result": {
+        "valid": true,
+        "width": 1920,
+        "height": 1080,
+        "rate": 2,
+        "wallSeconds": 7,
+        "mediaSeconds": 14.007,
+        "effectiveRate": 2.001,
+        "total": 420,
+        "dropped": 0,
+        "droppedPercent": 0,
+        "compositorFps": 59.995,
+        "animationFps": 118.559,
+        "mediaAheadSeconds": {
+          "start": 11.728,
+          "min": 9.375,
+          "end": 42.721
+        },
+        "minReadyState": 4,
+        "events": {
+          "waiting": 0,
+          "stalled": 0,
+          "seeking": 0,
+          "pause": 0,
+          "ratechange": 0,
+          "emptied": 0,
+          "error": 0
+        },
+        "waitingMs": 0,
+        "waits": [],
+        "callbackPresentationIntervalMs": {
+          "p50": 16.7,
+          "p95": 25.2,
+          "max": 34.1
+        },
+        "processingMs": {
+          "p50": 33.6,
+          "p95": 42.4,
+          "max": 48.3
+        },
+        "longTasks": {
+          "count": 0,
+          "totalMs": 0
+        },
+        "viewport": [
+          1248,
+          770
+        ],
+        "pixelRatio": 1.5,
+        "visible": true,
+        "focused": true,
+        "resized": false,
+        "logicalCpus": 10
+      }
+    },
+    "BV1no4y1b7xM": {
+      "browser": "Chrome/159.0.8154.58",
+      "selected": {
+        "type": "native",
+        "fps": 29.412,
+        "bandwidthBps": 2631552,
+        "qualityId": 80
+      },
+      "gpuVideoDecode": "enabled",
+      "hardwareProfiles": [],
+      "mode": "playing-tab",
+      "recording": null,
+      "replay": null,
+      "prediction": null,
+      "players": [
+        {
+          "kVideoDecoderName": "FFmpegVideoDecoder",
+          "codecs": [
+            "h264"
+          ],
+          "kResolution": "1920x1080",
+          "kIsPlatformVideoDecoder": "false"
+        },
+        {
+          "kVideoDecoderName": "FFmpegVideoDecoder",
+          "codecs": [
+            "h264"
+          ],
+          "kResolution": "640x360",
+          "kIsPlatformVideoDecoder": "false"
+        }
+      ],
+      "result": {
+        "valid": true,
+        "width": 1920,
+        "height": 1080,
+        "rate": 2,
+        "wallSeconds": 7,
+        "mediaSeconds": 13.997,
+        "effectiveRate": 2,
+        "total": 420,
+        "dropped": 0,
+        "droppedPercent": 0,
+        "compositorFps": 59.962,
+        "animationFps": 118.63,
+        "mediaAheadSeconds": {
+          "start": 21.467,
+          "min": 17.062,
+          "end": 42.439
+        },
+        "minReadyState": 4,
+        "events": {
+          "waiting": 0,
+          "stalled": 0,
+          "seeking": 0,
+          "pause": 0,
+          "ratechange": 0,
+          "emptied": 0,
+          "error": 0
+        },
+        "waitingMs": 0,
+        "waits": [],
+        "callbackPresentationIntervalMs": {
+          "p50": 16.7,
+          "p95": 27.6,
+          "max": 45.8
+        },
+        "processingMs": {
+          "p50": 91.7,
+          "p95": 212.1,
+          "max": 229.3
+        },
+        "longTasks": {
+          "count": 0,
+          "totalMs": 0
+        },
+        "viewport": [
+          1248,
+          770
+        ],
+        "pixelRatio": 1.5,
+        "visible": true,
+        "focused": true,
+        "resized": false,
+        "logicalCpus": 10
+      }
+    }
+  },
+  "dpiCheck": {
+    "Wayland": {
+      "css": [
+        1248,
+        770
+      ],
+      "dpr": 1.5,
+      "screen": [
+        2304,
+        1489
+      ],
+      "physical": [
+        1872,
+        1155
+      ],
+      "matched": true
+    },
+    "XWayland": {
+      "css": [
+        1248,
+        770
+      ],
+      "dpr": 1.5,
+      "screen": [
+        2304,
+        1490
+      ],
+      "physical": [
+        1872,
+        1155
+      ],
+      "matched": true
+    }
+  },
+  "canvasFrameCheck": {
+    "identical": true,
+    "default": {
+      "decoders": [
+        "Dav1dVideoDecoder"
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "frames": [
+        {
+          "frame": 157,
+          "rgbaSha256": "edfa3dcc2da0e9983ab7d4886c6b9b0abf7e87b591c8dfef6a2025c951f4b7cf"
+        },
+        {
+          "frame": 239,
+          "rgbaSha256": "fb378ee679e54c698f936f57b136db2bbf7bbd1503df042db4b6a270e4490b3c"
+        },
+        {
+          "frame": 371,
+          "rgbaSha256": "6137b22118e6dac255ce10d0538da482f3d73846cf67cd240241a6e3a1e4797e"
+        },
+        {
+          "frame": 500,
+          "rgbaSha256": "e0449fc35e2ae23596f68cb5861aebc22e9ca205e2fa331b3e73c7ad26beaee8"
+        },
+        {
+          "frame": 627,
+          "rgbaSha256": "23615859565189c0aebafae3fa6ae8497689ce74c86c7c27108399834a1ce0fa"
+        },
+        {
+          "frame": 878,
+          "rgbaSha256": "cb3edce4a8faf412976e3f1db4eeea5257d92d9bc9bf5e8bd889e0c9c247ada1"
+        },
+        {
+          "frame": 1001,
+          "rgbaSha256": "e4276c480a360fa9f071ac48499fa0feaf45d2637b3ab944cbb389ee7bb40732"
+        },
+        {
+          "frame": 1133,
+          "rgbaSha256": "88cadef7d26782308a1b38c788f64e1e11f3e96b66fba2e61c6239c128ca5d7e"
+        }
+      ]
+    },
+    "threads4": {
+      "decoders": [
+        "Dav1dVideoDecoder"
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "frames": [
+        {
+          "frame": 157,
+          "rgbaSha256": "edfa3dcc2da0e9983ab7d4886c6b9b0abf7e87b591c8dfef6a2025c951f4b7cf"
+        },
+        {
+          "frame": 239,
+          "rgbaSha256": "fb378ee679e54c698f936f57b136db2bbf7bbd1503df042db4b6a270e4490b3c"
+        },
+        {
+          "frame": 371,
+          "rgbaSha256": "6137b22118e6dac255ce10d0538da482f3d73846cf67cd240241a6e3a1e4797e"
+        },
+        {
+          "frame": 500,
+          "rgbaSha256": "e0449fc35e2ae23596f68cb5861aebc22e9ca205e2fa331b3e73c7ad26beaee8"
+        },
+        {
+          "frame": 627,
+          "rgbaSha256": "23615859565189c0aebafae3fa6ae8497689ce74c86c7c27108399834a1ce0fa"
+        },
+        {
+          "frame": 878,
+          "rgbaSha256": "cb3edce4a8faf412976e3f1db4eeea5257d92d9bc9bf5e8bd889e0c9c247ada1"
+        },
+        {
+          "frame": 1001,
+          "rgbaSha256": "e4276c480a360fa9f071ac48499fa0feaf45d2637b3ab944cbb389ee7bb40732"
+        },
+        {
+          "frame": 1133,
+          "rgbaSha256": "88cadef7d26782308a1b38c788f64e1e11f3e96b66fba2e61c6239c128ca5d7e"
+        }
+      ]
+    }
+  }
+}

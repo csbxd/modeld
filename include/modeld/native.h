@@ -8,6 +8,7 @@ typedef struct {
     const uint8_t *data;
     size_t length;
     int frames;
+    int interpolated;
     double seconds;
     void *owner;
 } ModeldSegment;

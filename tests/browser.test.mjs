@@ -10,6 +10,9 @@ import path from'node:path';
 import{Native}from'../tools/browser/native.mjs';
 test('preferences validate values and are manual by default',()=>{
  assert.equal(defaults.autoEnable,false);
+ assert.equal(defaults.targetFps,60);
+ assert.equal(preferences({targetFps:120}).targetFps,120);
+ for(const targetFps of [0,30,59.94,90,'120',121,null])assert.throws(()=>preferences({targetFps}),/FPS/);
  const prior=preferences({qp:16,av1Qp:36});
  assert.equal(prior.videoCodec,'av1');
  assert.equal(prior.qp,16);
@@ -55,12 +58,13 @@ test('native host negotiates AV1 VBR and sends H.264 requests to older servers',
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'modeld-codec-'));
  const token=path.join(directory,'token'),config=path.join(directory,'client.json');
  const requests=[];
- let vbr;
+ let vbr,rates;
  const server=createServer(async(request,response)=>{
   response.setHeader('content-type','application/json');
   if(request.method==='GET'){
    const capability={video_codec:'h264',video_codecs:['h264','av1']};
    if(vbr)capability.av1_vbr=vbr;
+   if(rates)capability.output_fps_options=rates;
    response.end(JSON.stringify(capability));
    return;
   }
@@ -92,6 +96,17 @@ test('native host negotiates AV1 VBR and sends H.264 requests to older servers',
   assert.equal(requests[1].target_bitrate_mbps,10);
   assert.equal(requests[1].max_bitrate_mbps,18);
   assert.equal('qp' in requests[1],false);
+  for(const target_fps of [30,60.1,90,'120',true,null])
+   await assert.rejects(native.call('open',{video,target_fps}),/60 或 120 FPS/);
+  await assert.rejects(native.call('open',{...av1,target_fps:120}),/不支持 120 FPS/);
+  assert.equal(requests.length,2);
+  await assert.rejects(native.call('open',{...av1,target_fps:60}),/Test source/);
+  assert.equal('target_fps' in requests[2],false);
+  rates=[60,120];
+  for(const config of [{video,video_codec:'h264',qp:18},av1])for(const target_fps of rates){
+   await assert.rejects(native.call('open',{...config,target_fps}),/Test source/);
+   assert.equal(requests.at(-1).target_fps,target_fps);
+  }
  }finally{
   const exited=once(native.child,'exit');
   native.close();

@@ -9,6 +9,7 @@ pidfile="/run/modeld.pid"
 output_log="/var/log/modeld/modeld.log"
 error_log="/var/log/modeld/modeld.log"
 export CUDA_CACHE_PATH="/var/cache/modeld/cuda"
+export NVIDIA_TF32_OVERRIDE=0
 
 depend() {
 	need net

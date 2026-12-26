@@ -46,6 +46,9 @@ pub struct Progress {
     pub last_requested: Option<u64>,
     pub last_completed: Option<u64>,
     pub completed_segments: u64,
+    pub output_frames: u64,
+    pub interpolated_frames: u64,
+    pub render_seconds: f64,
     pub last_error: Option<ApiError>,
 }
 struct Activity {

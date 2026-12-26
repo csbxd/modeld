@@ -55,7 +55,7 @@ struct FakeStream {
 impl Engine for Fake {
     fn open(
         self: Arc<Self>,
-        _: &CreateSession,
+        request: &CreateSession,
         config: &Config,
         cancellation: Arc<Cancellation>,
     ) -> Result<Arc<dyn Stream>> {
@@ -75,7 +75,8 @@ impl Engine for Fake {
                 height: 180,
                 duration_seconds: 12.,
                 source_fps: 30.,
-                output_fps: 60,
+                output_fps: request.target_fps.unwrap_or(modeld_protocol::FPS),
+                output_rate: None,
                 segment_seconds: 2,
                 segment_count: 6,
                 tracks: vec![],
@@ -121,8 +122,9 @@ impl Stream for FakeStream {
             return Err(ApiError::closed());
         }
         Ok(Segment {
-            bytes: format!("cluster-{index}").into_bytes(),
-            frames: 120,
+            bytes: format!("cluster-{index}").into(),
+            frames: self.media.segment_frames(index).unwrap(),
+            interpolated: self.media.segment_frames(index).unwrap() / 2,
             render_seconds: 0.01,
         })
     }
@@ -288,6 +290,9 @@ async fn paused_demand_cache_lifetime_and_media_capability() {
     assert_eq!(bytes, b"matroska-init");
     let (_, state) = json_request(router.clone(), "GET", &base, None, true).await;
     assert_eq!(state["progress"]["last_completed"], 0);
+    assert_eq!(state["progress"]["output_frames"], 120);
+    assert_eq!(state["progress"]["interpolated_frames"], 60);
+    assert_eq!(state["progress"]["render_seconds"], 0.01);
     assert_eq!(state["paused"], true);
     assert_eq!(
         json_request(
@@ -404,6 +409,38 @@ async fn disconnecting_probe_cancels_native_work_and_releases_its_slot() {
     );
 }
 #[tokio::test]
+async fn rate_selection_is_scoped_to_each_session() {
+    let app = App::new(config(), TOKEN.into(), Arc::new(Fake::default()));
+    let router = api::router(app.clone());
+    for path in ["/api/v2/sessions", "/api/v2/browser/sessions"] {
+        for rate in [json!(0), json!(90), json!(240), json!("120"), json!(59.94)] {
+            let mut request = body();
+            request["target_fps"] = rate;
+            assert_eq!(
+                json_request(router.clone(), "POST", path, Some(request), true)
+                    .await
+                    .0,
+                422
+            );
+        }
+        for rate in [Some(120), Some(60), None] {
+            let mut request = body();
+            if let Some(fps) = rate {
+                request["target_fps"] = json!(fps);
+            }
+            let (status, created) =
+                json_request(router.clone(), "POST", path, Some(request), true).await;
+            assert_eq!(status, 201);
+            let expected = rate.unwrap_or(60);
+            assert_eq!(created["manifest"]["media"]["output_fps"], expected);
+            let id = created["id"].as_str().unwrap();
+            let session = app.sessions.get(id).unwrap();
+            assert_eq!(session.stream.media().segment_frames(0), Some(2 * expected));
+            app.sessions.remove(id);
+        }
+    }
+}
+#[tokio::test]
 async fn browser_profile_has_its_own_authenticated_contract() {
     let fake = Arc::new(Fake::default());
     let app = App::new(config(), TOKEN.into(), fake.clone());
@@ -429,6 +466,7 @@ async fn browser_profile_has_its_own_authenticated_contract() {
     )
     .await;
     assert_eq!(capabilities["video_codec"], "h264");
+    assert_eq!(capabilities["output_fps_options"], json!([60, 120]));
     assert_eq!(capabilities["video_codecs"], json!(["h264", "av1"]));
     assert_eq!(
         capabilities["av1_vbr"],

@@ -22,8 +22,9 @@ async function send(type, values = {}) {
   return response.value;
 }
 function message(id, text, style = '') {
-  $(id).textContent = text;
-  $(id).className = style;
+  const node = $(id);
+  if (node.textContent !== text) node.textContent = text;
+  if (node.className !== style) node.className = style;
 }
 function showService() {
   $('service').scrollIntoView({block: 'start'});
@@ -212,6 +213,54 @@ function siteSwitch(key, origins) {
 }
 siteSwitch('youtube',[youtubeOrigin]);
 siteSwitch('universal',universalOrigins);
+const positive = n => Number.isFinite(n) && n > 0;
+const fps = n => String(Number(n.toFixed(2)));
+
+function playbackStatus(summary, style = '', detail = '', state) {
+  message('status',summary,style);
+  $('status').title = summary;
+  message('metrics',detail,state?.error || style === 'error' ? 'error' : '');
+  $('metrics').hidden = !detail;
+  const measured = state?.effective && !state.paused && Number.isFinite(state.presentedFps) &&
+    state.presentedFps >= 0;
+  const drops = Number.isSafeInteger(state?.frames) && state.frames > 0 &&
+    Number.isSafeInteger(state.dropped) && state.dropped >= 0;
+  const buffer = Number.isFinite(state?.ahead) && state.ahead >= 0;
+  $('statistics').hidden = !(state?.effective || (state?.active && (buffer || drops)));
+  $('live').hidden = !detail && $('statistics').hidden;
+  message('presented', measured ? Number(state.presentedFps.toFixed(1)) + ' 帧/秒'
+    : !state?.effective ? '—' : state.paused ? '已暂停' : '采样中');
+  message('ahead', buffer ? state.ahead.toFixed(1) + ' 秒' : '—');
+  message('dropped', drops ? state.dropped + ' / ' + state.frames : '—');
+}
+
+function describePlayback(state) {
+  const {phase,detail,error} = state;
+  // A live lease, a requested FPS or a queued replacement can coexist with
+  // the native picture. Only the currently visible picture confirms success.
+  if (state.effective === true && phase !== 'off' && phase) {
+    const visible = positive(state.visibleFps) ? state.visibleFps : null;
+    const output = positive(state.outputFps) && (!visible || Math.round(state.outputFps) === visible)
+      ? state.outputFps : visible;
+    const pair = output ? (positive(state.sourceFps) ? fps(state.sourceFps) + ' → ' : '') +
+      fps(output) + ' FPS' : '';
+    const summary = (state.paused ? '插帧已暂停' : '插帧生效') + (pair ? ' · ' + pair : '');
+    const preparing = positive(state.fps) && visible && state.fps !== visible;
+    const speed = positive(state.rate) && state.rate !== 1 ? state.rate + '× 播放' : '';
+    const notice = error || (preparing ? '正在准备 ' + state.fps + ' FPS' : detail);
+    return playbackStatus(summary,'active',[speed,notice].filter(Boolean).join(' · '),state);
+  }
+  if (error) return playbackStatus('原画质 · 插帧未生效','error',error);
+  if (!phase) return playbackStatus('请刷新视频页');
+  if (phase === 'closing') return playbackStatus('正在关闭插帧','waiting');
+  if (phase === 'opening' || phase === 'buffering' || phase === 'on') {
+    const label = phase === 'opening' ? '准备插帧' : phase === 'buffering' ? '插帧缓冲中' : '等待同步';
+    return playbackStatus('原画质 · ' + label,'waiting',detail || '',state);
+  }
+  if (state.available === false) return playbackStatus('等待可插帧的主视频','',detail || '');
+  return playbackStatus('原画质 · 插帧未开启','',detail || '');
+}
+
 async function refresh() {
   const request = ++refreshId;
   clearTimeout(refreshTimer);
@@ -219,31 +268,23 @@ async function refresh() {
     const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
     if (request !== refreshId) return;
     current = tab;
-    const supportedSite = (isYoutube(tab?.url) && saved?.sites?.youtube) ||
-      (isUniversal(tab?.url) && saved?.sites?.universal);
+    const yt = isYoutube(tab?.url);
+    const generic = isUniversal(tab?.url);
+    const supportedSite = (yt && saved?.sites?.youtube) || (generic && saved?.sites?.universal);
     if (!supportedSite && !/^https:\/\/(?:www|m)\.bilibili\.com\/(?:video|bangumi\/play)\//.test(tab?.url || '')) {
       active = canToggle = false;
-      message('status',isYoutube(tab?.url) ? '请在下方开启 YouTube 插帧' : '在支持的视频页开启插帧');
-      $('metrics').hidden = true;
+      playbackStatus(yt ? 'YouTube 插帧未授权' : generic ? '通用插帧未授权' : '在视频页查看插帧状态');
       return;
     }
     const state = await send('tab.status',{tabId:tab.id});
     if (request !== refreshId) return;
-    active = state.active;
-    canToggle = !!state.phase && state.phase !== 'closing';
-    const phase = {opening:'正在准备',closing:'恢复原流中',on:'插帧中',buffering:'缓冲中'}[state.phase];
-    const summary = !state.phase ? '请刷新视频页' : phase
-      ? phase + (state.fps ? ' · ' + state.fps + ' FPS' : '') : '原生画质 · Alt + Shift + I';
-    message('status',summary,active ? 'active' : '');
-    const timing = state.frames && active && Number.isFinite(state.ahead)
-      ? state.rate + '× · 已缓冲 ' + state.ahead.toFixed(1) + ' 秒 · 掉帧 ' + state.dropped + ' / ' + state.frames : '';
-    const detail = state.error || state.detail || '';
-    const metrics = [timing,detail].filter(Boolean).join('　');
-    $('metrics').hidden = !metrics;
-    message('metrics',metrics,state.error ? 'error' : '');
+    active = !!state.active;
+    canToggle = !!state.phase && state.phase !== 'closing' && (active || state.available !== false);
+    describePlayback(state);
   } catch {
-    canToggle = false;
-    message('status','暂时无法读取播放状态');
+    if (request !== refreshId) return;
+    active = canToggle = false;
+    playbackStatus('暂时无法读取播放状态','error');
   } finally {
     if (request === refreshId) {
       buttons();

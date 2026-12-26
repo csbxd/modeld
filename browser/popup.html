@@ -16,7 +16,7 @@
     </div>
     <div class="title">
       <div class="identity"><h1>RIFE 插帧</h1><span id="version"></span></div>
-      <p id="status" role="status">正在读取播放状态…</p>
+      <p id="status" role="status" aria-atomic="true">正在读取播放状态…</p>
     </div>
     <button id="toggle" class="toggle" type="button" disabled title="Alt + Shift + I">开启插帧</button>
   </header>
@@ -50,7 +50,17 @@
           </label>
           <p id="sites-help" class="help">通用插帧需所有网站权限。授权后刷新视频页，扩展会将可读取的视频分片发送到你配置的服务。</p>
         </section>
-        <p id="metrics" hidden></p>
+        <div id="live" hidden>
+          <p id="metrics" hidden></p>
+          <div id="statistics" role="group" aria-label="插帧播放数据" hidden>
+            <div title="近 2 秒浏览器向合成器提交画面的速率。屏幕刷新率由显示设置决定。">
+              <span>近 2 秒提交</span>
+              <strong id="presented"></strong>
+            </div>
+            <div><span>前向缓冲</span><strong id="ahead"></strong></div>
+            <div><span>掉帧 / 总帧</span><strong id="dropped"></strong></div>
+          </div>
+        </div>
         <section aria-labelledby="playback-title">
           <div class="section-heading">
             <h2 id="playback-title">

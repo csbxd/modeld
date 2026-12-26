@@ -12,7 +12,7 @@ const html = read('popup.html');
 function formDOM() {
   const ids = {}, groups = {}, stack = [];
   const document = {getElementById:id => ids[id]};
-  for (const [,end,tag,attrs] of html.matchAll(/<(\/?)(button|form|fieldset|input|section|div|span|p)\b([^>]*)>/g)) {
+  for (const [,end,tag,attrs] of html.matchAll(/<(\/?)(button|form|fieldset|input|section|div|span|p|strong)\b([^>]*)>/g)) {
     if (end) {stack.pop(); continue;}
     const attributes = Object.fromEntries([...attrs.matchAll(/([\w-]+)(?:="([^"]*)")?/g)]
       .map(([,key,value]) => [key,value ?? true]));
@@ -64,7 +64,7 @@ async function popup(t, options = {}) {
       create:() => windows.push('tab')
     },
     runtime:{
-      getManifest:() => ({version:options.extensionVersion || '2.3.1'}),
+      getManifest:() => ({version:options.extensionVersion || JSON.parse(read('manifest.json')).version}),
       openOptionsPage:() => windows.push('options'),
       async sendMessage(request) {
         messages.push(structuredClone(request));
@@ -72,7 +72,7 @@ async function popup(t, options = {}) {
         if (state.errors[type]) return {ok:false,error:state.errors[type]};
         let value;
         if (type === 'config.get') {
-          value = {service:state.service,preferences:state.preferences};
+          value = {service:state.service,preferences:state.preferences,sites:state.sites};
         } else if (type === 'config.save') {
           state.preferences = preferences(request.preferences);
           value = {preferences:state.preferences};
@@ -309,7 +309,7 @@ test('the service shortcut scrolls the one form without changing or saving a dra
 
 test('all playback, site and connection settings share one scroller, outside the save bar, with no codec-dependent hiding', async t => {
   const {ids,document,groups,edit,click,types} = await popup(t);
-  assert.equal(ids.version.textContent,'扩展 2.3.1');
+  assert.equal(ids.version.textContent,'扩展 ' + JSON.parse(read('manifest.json')).version);
   assert.doesNotMatch(html, /role="tab|<details|aria-expanded|<dialog/);
   assert.doesNotMatch(read('popup.js'), /window\.location|location\.href/);
   assert(ids.fields.parents.includes(ids.scroll));
@@ -362,4 +362,93 @@ test('the universal switch is the first setting in the popup, before metrics and
   assert(html.indexOf('id="youtube"') < html.indexOf('id="playback-title"'));
   assert.match(html, /<strong>通用插帧<\/strong>/);
   assert(!ids.universal.checked && !ids.youtube.checked);
+});
+
+const watch = 'https://watch.example.org/sample';
+const granted = {universal:true};
+const visible = {
+  phase:'on',active:true,effective:true,available:true,fps:120,visibleFps:120,
+  sourceFps:60000/1001,outputFps:120000/1001,presentedFps:117.741,frames:2741,dropped:18,rate:1,ahead:7.524
+};
+
+test('generic playback distinguishes output cadence, recent browser submissions and decoder statistics', async t => {
+  const {ids,state,edit}=await popup(t,{url:watch,sites:granted,playback:visible});
+  assert.equal(ids.status.textContent,'插帧生效 · 59.94 → 119.88 FPS');
+  assert.equal(ids.status.className,'active');
+  assert(!ids.live.hidden && !ids.statistics.hidden);
+  assert.equal(ids.presented.textContent,'117.7 帧/秒');
+  assert.equal(ids.ahead.textContent,'7.5 秒');
+  assert.equal(ids.dropped.textContent,'18 / 2741');
+  assert.equal(ids.toggle.textContent,'关闭插帧');
+  edit('buffer',45);
+  state.playback={...visible,paused:true};
+  t.mock.timers.tick(1000);await flush();
+  assert.match(ids.status.textContent,/暂停/);
+  assert.equal(ids.presented.textContent,'已暂停');
+  assert.equal(ids.buffer.value,'45');
+  state.playback={...visible,presentedFps:null,frames:0};
+  t.mock.timers.tick(1000);await flush();
+  assert.equal(ids.presented.textContent,'采样中');
+  assert.equal(ids.dropped.textContent,'—');
+  state.playback={...visible,presentedFps:0};
+  t.mock.timers.tick(1000);await flush();
+  assert.equal(ids.presented.textContent,'0 帧/秒');
+});
+
+test('a live session and a requested FPS never indicate success while the native picture is showing', async t => {
+  const {ids,state}=await popup(t,{url:watch,sites:granted,playback:visible});
+  for (const phase of ['opening','buffering','on']) {
+    state.playback={...visible,effective:false,visibleFps:0,phase};
+    t.mock.timers.tick(1000);await flush();
+    assert.equal(ids.status.className,'waiting');
+    assert.match(ids.status.textContent,/原画质/);
+    assert.doesNotMatch(ids.status.textContent,/生效|120/);
+    assert.equal(ids.presented.textContent,'—');
+    assert.equal(ids.toggle.textContent,'关闭插帧');
+  }
+  state.playback={phase:'off',active:false,error:'此视频不支持匿名分段读取'};
+  t.mock.timers.tick(1000);await flush();
+  assert.equal(ids.status.className,'error');
+  assert.match(ids.status.textContent,/原画质/);
+  assert.equal(ids.metrics.textContent,state.playback.error);
+  assert(ids.statistics.hidden && !ids.live.hidden);
+  state.playback={phase:'off',active:false,available:false,detail:'正在识别播放中的主视频'};
+  t.mock.timers.tick(1000);await flush();
+  assert.match(ids.status.textContent,/等待/);
+  assert(ids.toggle.disabled);
+  assert.equal(ids.metrics.textContent,state.playback.detail);
+  state.playback={...state.playback,available:true,detail:'手动关闭，原画质播放'};
+  t.mock.timers.tick(1000);await flush();
+  assert(!ids.toggle.disabled);
+  assert.match(ids.status.textContent,/未开启/);
+  assert.equal(ids.metrics.textContent,state.playback.detail);
+});
+
+test('during replacement the title follows the visible cadence even if requested and prepared output differ',async t=>{
+  const {ids,state}=await popup(t,{url:watch,sites:granted,playback:{
+    ...visible,phase:'opening',sourceFps:30,outputFps:120,visibleFps:60,rate:2
+  }});
+  assert.equal(ids.status.textContent,'插帧生效 · 30 → 60 FPS');
+  assert.match(ids.metrics.textContent,/2× 播放 · 正在准备 120 FPS/);
+  state.playback={...visible,phase:'on',sourceFps:30,outputFps:120,visibleFps:120};
+  t.mock.timers.tick(1000);await flush();
+  assert.equal(ids.status.textContent,'插帧生效 · 30 → 120 FPS');
+  assert(ids.metrics.hidden);
+});
+
+test('revoked access, stale tabs and failed status reads clear the previous picture and metrics',async t=>{
+  const {ids,state}=await popup(t,{url:watch,sites:granted,playback:visible});
+  state.errors['tab.status']='disconnected';
+  t.mock.timers.tick(1000);await flush();
+  assert.equal(ids.status.className,'error');
+  assert(ids.live.hidden && ids.toggle.disabled);
+  delete state.errors['tab.status'];
+  state.playback={active:false};
+  t.mock.timers.tick(1000);await flush();
+  assert.match(ids.status.textContent,/刷新视频页/);
+  assert(ids.live.hidden);
+  state.url='https://www.youtube.com/watch?v=example';
+  t.mock.timers.tick(1000);await flush();
+  assert.match(ids.status.textContent,/未授权/);
+  assert(ids.live.hidden && ids.toggle.disabled);
 });

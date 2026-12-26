@@ -21,8 +21,33 @@
     let closed = false, visible = false, running = false, moving = false;
     let frame, timer, deadline, resolve, reject, lastSync = 0, lastSeek = -Infinity;
     let geometryValid = false, presented = false, parked;
+    // Snapshot only compositor submissions while the interpolated picture
+    // is actually visible. The configured output FPS can be much higher.
+    const samples = [];
+    let lastFrame = 0, measured;
+    function resetMeasurement() {
+      samples.length = 0;
+      measured = undefined;
+    }
+    function recordFrame(now, meta) {
+      const frames = meta.presentedFrames, at = meta.presentationTime ?? now;
+      if (!visible || !shouldPlay() || !Number.isFinite(frames) || !Number.isFinite(at)) {
+        resetMeasurement();
+        return;
+      }
+      if (now - lastFrame > 700 || frames < samples.at(-1)?.frames) resetMeasurement();
+      lastFrame = now;
+      if (samples.length && at - samples.at(-1).at < 170) return;
+      samples.push({frames,at});
+      while (samples.length > 1 && at - samples[1].at >= 2000) samples.shift();
+      const first = samples[0], elapsed = at - first.at;
+      if (elapsed >= 1500 && frames > first.frames)
+        measured = Math.round((frames - first.frames) * 1000 / elapsed);
+    }
     function display(show) {
+      show = !!show && !doc.hidden;
       if (visible === show) return;
+      resetMeasurement();
       visible = show;
       root.style.opacity = show ? '1' : '0';
       if (show) {
@@ -133,10 +158,11 @@
     let callback;
     function watchFrame() {
       if (closed || !video.requestVideoFrameCallback) return;
-      callback = video.requestVideoFrameCallback((_, meta) => {
+      callback = video.requestVideoFrameCallback((now, meta) => {
         if (closed) return;
         presented = !video.seeking && Math.abs(meta.mediaTime - video.currentTime) < 0.16 * Math.max(1, clock.playbackRate);
         if (!visible) sync();
+        recordFrame(now,meta);
         watchFrame();
       });
     }
@@ -146,6 +172,9 @@
     const style = new win.MutationObserver(geometry);
     style.observe(clock, {attributes:true, attributeFilter:['class','style']});
     on(doc, 'fullscreenchange', geometry);
+    on(doc, 'visibilitychange', () => {resetMeasurement();sync();});
+    on(clock, 'ratechange', resetMeasurement);
+    on(clock, 'pause', resetMeasurement);
     on(win, 'resize', geometry);
     for (const type of ['enterpictureinpicture','leavepictureinpicture']) on(clock, type, geometry);
     // Native controls are rendered within the video element on simple sites.
@@ -171,6 +200,10 @@
     return {
       video,
       get visible() {return visible;},
+      get presentedFps() {
+        return visible && shouldPlay() && win.performance.now() - lastFrame < 700 ? measured ?? null : null;
+      },
+      resetMeasurement,
       start() {
         if (closed || running) return Promise.reject(Error('画面已关闭或正在播放'));
         running = true;

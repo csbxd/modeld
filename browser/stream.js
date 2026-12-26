@@ -27,23 +27,50 @@
     }
     return t;
   }
-  let player, staging, detector, dismissed, disabled = false, epoch = 0;
+  let player, staging, detector, dismissed, lastMovie, disabled = false, epoch = 0;
   let error = '';
   const menu = youtube ? globalThis.modeldQualityMenu(select, restore) : null;
-  function state() {
+  const indicator = youtube ? null : globalThis.modeldIndicator?.();
+  function state(inspect = false) {
     const next = staging || player, v = player?.video, clock = next?.clock;
     const stats = v?.getVideoPlaybackQuality();
-    const visible = player?.surface?.visible;
+    const visible = !!player?.active && !!player.surface?.visible && !clock?.ended;
+    const media = (visible ? player : next)?.media;
+    const actual = media?.output_rate;
+    const available = !!next || !!(inspect && (youtube ? supported(currentVideo()) :
+      (detector?.current() || detector?.candidate())));
+    const closed = dismissed?.v?.isConnected && dismissed.v.currentSrc === dismissed.src;
+    const detail = player && !visible ? '等待同步，继续显示原画质'
+      : youtube && !next && !available ? '请播放 YouTube 普通点播视频，支持 1080p 及以下画质'
+      : !youtube && !next && !error ? (closed ? '手动关闭，原画质播放' :
+        (inspect && !available ? detector?.explain?.() || '正在识别播放中的主视频' : '等待视频播放')) : '';
     return {
       phase:staging ? 'opening' : !player ? 'off' : visible ? 'on' : 'buffering',
-      fps:next?.fps || 0, error,
-      detail:player && !visible ? '等待同步，继续显示原画质'
-        : !youtube && !next && !error ? '正在识别播放中的主视频' : '',
+      fps:next?.fps || 0, error, detail, available, effective:visible,
+      visibleFps:visible ? player.fps : 0, paused:!!clock?.paused,
+      sourceFps:media?.source_fps, outputFps:actual ? actual.numerator / actual.denominator : media?.output_fps,
+      presentedFps:visible ? player.surface.presentedFps ?? null : null,
+      site:youtube ? 'youtube' : 'universal',
       ahead:v ? Math.max(0,bufferedEnd(v,clock.currentTime)-clock.currentTime) : 0,
       rate:clock?.playbackRate,frames:stats?.totalVideoFrames,dropped:stats?.droppedVideoFrames
     };
   }
-  function render() { menu?.update(state()); }
+  function render() {
+    const view = state();
+    menu?.update(view);
+    if (indicator && !disabled) {
+      const owner = staging || player;
+      const keep = (error || dismissed) && lastMovie?.v?.isConnected && lastMovie.src === lastMovie.v.currentSrc;
+      indicator.update(owner?.clock || (keep ? lastMovie.v : null),view);
+    }
+    if (player?.active && player.shown !== view.visibleFps) {
+      const current = player;
+      current.shown = view.visibleFps;
+      current.call('view',{visibleFps:current.shown}).catch(() => {
+        if (player === current) current.shown = undefined;
+      });
+    }
+  }
 
   class Picture {
     constructor(clock, fps) {
@@ -58,6 +85,9 @@
       this.active = true;
       this.generation = 0;
       this.keys = [];
+      for (const event of ['play','pause']) clock.addEventListener(event,() => {
+        if (player === this || staging === this) render();
+      }, {signal:this.controller.signal});
       clock.addEventListener('seeking', () => {
         this.generation++;
         this.planned = this.partEnd = undefined;
@@ -176,7 +206,8 @@
       if (Math.abs(this.video.currentTime - time) > .024 || this.video.readyState < 2) this.video.currentTime = time;
       this.ready = this.surface.start().then(async () => {
         if (!this.active || this !== staging || this.frozen) return;
-        await this.call('show');
+        this.shown = this.surface.visible ? this.fps : 0;
+        await this.call('show',{visibleFps:this.shown});
         if (!this.active || this !== staging || this.frozen) return;
         const old = player;
         player = this;
@@ -187,6 +218,7 @@
     }
     async appendWindow(part, requested, generation, forward, began) {
       const {created:{id:session,manifest:{media},mime_type:mime},start,end} = part;
+      this.media = media;
       const input = this.clock;
       if (!youtube && this.fps !== media.output_fps) {
         this.fps = media.output_fps;
@@ -314,6 +346,7 @@
     player?.close();
     staging = player = null;
     render();
+    if (!error && !dismissed) lastMovie = null;
   }
   function restore(resume) {stop();resume?.();}
   function select(fps, clock = currentVideo()) {
@@ -333,6 +366,7 @@
     }
     ++epoch;
     error = '';
+    lastMovie = {v:clock,src:clock.currentSrc};
     staging?.close();
     if (player) player.frozen = true;
     const next = new Picture(clock,fps);
@@ -365,6 +399,13 @@
     if (disabled) return;
     if (!chrome.runtime?.id) return disable();
     if ((player && !player.valid()) || (staging && !staging.valid())) stop();
+    if (!player && !staging && lastMovie &&
+        (!lastMovie.v.isConnected || lastMovie.v.currentSrc !== lastMovie.src || document.hidden)) {
+      lastMovie = dismissed = null;
+      error = '';
+      render();
+    }
+    if (player && player.shown === undefined) render();
     menu?.mount();
   }
   function disable() {
@@ -377,13 +418,14 @@
     events.abort();
     detector?.stop();
     stop();
+    indicator?.destroy?.();
     menu?.destroy?.();
     if (chrome.runtime?.id) chrome.runtime.onMessage.removeListener(receive);
     delete globalThis.__modeldWindows;
   }
   function receive(msg,sender,reply) {
     if (msg.type === 'modeld.permissions' && !msg.enabled?.[youtube?'youtube':'universal']) return disable();
-    if (msg.type === 'modeld.status') reply(state());
+    if (msg.type === 'modeld.status') reply(state(true));
     if (msg.type === 'modeld.toggle') {toggle();reply({ok:true});}
     if (msg.type === 'modeld.disable') {disable();reply({ok:true});}
     if (msg.type === 'modeld.failure') {error = msg.error;stop();}

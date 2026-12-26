@@ -35,7 +35,7 @@ function fixture(options={}) {
   const world = {Event,AbortController};
   vm.runInNewContext(readFileSync(new URL('../browser/surface.js',import.meta.url),'utf8'),world);
   const surface = world.modeldVideoSurface(clock,{...options,invalid(){invalidated++;}});
-  return {clock,picture,root,surface,doc,frame(){frame(tick,{mediaTime:picture.currentTime});},
+  return {clock,picture,root,surface,doc,frame(t = tick, n){tick=t;frame(tick,{mediaTime:picture.currentTime,presentationTime:t,presentedFrames:n});},
     next(){tick += 400;raf(tick);}, invalid:()=>invalidated, released:()=>!raf&&!frame&&!root.isConnected};
 }
 test('native picture stays visible until a synchronized frame, then continues through stalls, seeks and close',async()=>{
@@ -95,6 +95,32 @@ test('native source and encrypted changes relinquish the picture without touchin
   f.surface.destroy();
   await started;
   assert(f.released());
+});
+
+test('compositor rate counts only visible submissions, and resets on pauses, stalls and visibility changes', async () => {
+  const f=fixture();
+  const started = f.surface.start();
+  f.frame(0,0);
+  await started;
+  assert.equal(f.surface.presentedFps,null);
+  for(let i=1;i<=11;i++) f.frame(i*200,i*12);
+  assert.equal(f.surface.presentedFps,60);
+  f.clock.paused = true;
+  f.clock.dispatchEvent(new Event('pause'));
+  assert.equal(f.surface.presentedFps,null);
+  f.clock.paused = false;
+  f.clock.dispatchEvent(new Event('playing'));
+  for(let i=1;i<=11;i++) f.frame(2200+i*200,132+i*24);
+  assert.equal(f.surface.presentedFps,120);
+  f.doc.hidden = true;
+  f.doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(f.surface.visible,false);
+  assert.equal(f.surface.presentedFps,null);
+  f.doc.hidden = false;
+  f.doc.dispatchEvent(new Event('visibilitychange'));
+  f.frame(6000,500);
+  assert.equal(f.surface.presentedFps,null);
+  f.surface.destroy();
 });
 
 test('a delayed decoder waits at a future keyframe instead of seeking into the same GOP',async () => {

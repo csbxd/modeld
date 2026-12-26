@@ -86,6 +86,8 @@ test('background sends the exact target FPS, AV1 rates and source, and uses the 
     assert.equal(open.target_bitrate_mbps, 12);
     assert.equal(open.max_bitrate_mbps, 18);
     assert.deepEqual(open.video, ['https://cdn.bilivideo.com/test.m4s']);
+    assert.equal(w.badges.at(-1), '…');
+    assert((await w.send('session.view',{session:result.value.created.id,visibleFps:120})).ok);
     assert.equal(w.badges.at(-1), '120');
     await w.send('session.stop', {}, 'stale');
     assert.equal(w.messages.some(entry => entry.action === 'close'), false);
@@ -152,6 +154,7 @@ test('replacements keep both leases addressable until commit, abort or tab closu
     const closes = () => w.messages.filter(m => m.action === 'close').map(m => m.session);
     try {
       const old = (await w.send('session.open', {targetFps:60})).value.created.id;
+      await w.send('session.view',{session:old,visibleFps:60});
       const fresh = (await w.send('session.open', {targetFps:120,replace:old})).value.created.id;
       assert.deepEqual(closes(), []);
       assert.equal(w.badges.at(-1),'60');
@@ -168,7 +171,11 @@ test('replacements keep both leases addressable until commit, abort or tab closu
         const [kept,retired] = operation === 'commit' ? [fresh,old] : [old,fresh];
         assert.equal((await w.send('media.init',{session:kept})).ok,true);
         assert.equal((await w.send('media.init',{session:retired})).ok,false);
-        assert.equal(w.badges.at(-1),operation === 'commit' ? '120' : '60');
+        assert.equal(w.badges.at(-1),operation === 'commit' ? '…' : '60');
+        if (operation === 'commit') {
+          await w.send('session.view',{session:kept,visibleFps:120});
+          assert.equal(w.badges.at(-1),'120');
+        }
         assert.deepEqual(closes(),[retired]);
       }
     } finally { await w.send('session.stop'); }
@@ -180,6 +187,7 @@ test('stale or rejected replacements cannot take over the old session', async ()
   const w = await worker();
   try {
     const old = (await w.send('session.open',{targetFps:60})).value.created.id;
+    await w.send('session.view',{session:old,visibleFps:60});
     assert.equal((await w.send('session.open',{targetFps:120,replace:old},'newdoc')).ok,false);
     assert.equal((await w.send('session.open',{targetFps:120,replace:'other'})).ok,false);
     w.state.actual = 60;
@@ -384,7 +392,16 @@ test('opted-in generic playback keeps native audio, promotes a 60 fps source and
   for(const key of ['src','url','headers','video','audio','user_agent']) assert(!(key in call));
   assert.equal((await w.site('release',{session:r.value.created.id},'run1','previous')).ok,false);
   assert((await w.site('release',{session:r.value.created.id})).ok);
-  assert((await w.site('show')).ok);
+  assert.equal(w.badges.at(-1),'…');
+  assert((await w.site('show',{visibleFps:120})).ok);
+  assert.equal(w.badges.at(-1),'120');
+  assert((await w.site('view',{visibleFps:0})).ok);
+  assert.equal(w.badges.at(-1),'…');
+  assert.equal((await w.site('view',{visibleFps:120},'other')).ok,false);
+  assert.equal((await w.site('view',{visibleFps:60},'run1','old-doc')).ok,false);
+  assert.equal((await w.site('view',{visibleFps:300})).ok,false);
+  assert.equal(w.badges.at(-1),'…');
+  assert((await w.site('view',{visibleFps:120})).ok);
   assert.equal(w.badges.at(-1),'120');
   assert((await w.site('stop')).ok);
   assert.equal(w.messages.filter(m=>m.action==='close').length,1);
@@ -398,7 +415,7 @@ test('a failed replacement cannot destroy the prior video window or restart a ca
   const input={start:0,end:5,data:'A'.repeat(4096)};
   await w.site('begin',{fps:60});
   const first=(await w.site('open',{input})).value.created;
-  await w.site('show');
+  await w.site('show',{visibleFps:60});
   await w.site('begin',{fps:120,replace:'run1'},'run2');
   w.state.failOn='fragment';
   assert.equal((await w.site('open',{input},'run2')).ok,false);

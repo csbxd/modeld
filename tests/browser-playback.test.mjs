@@ -797,6 +797,27 @@ test('late preparation chooses the next joint keyframe at 2x without seeking', a
   assert.equal(state.takeovers, 1);
   assert.equal(state.fps, 120);
 });
+test('status reports the visible cadence through a scheduled quality switch, not the replacement target',async()=>{
+  const p=await livePlayback(60,fps=>({source_fps:30,output_rate:{numerator:fps*1000,denominator:1001}}));
+  const get=()=>{let data;p.state.message({type:'modeld.status'},{},value=>{data=value;});return data;};
+  assert.equal(get().visibleFps,60);
+  assert.equal(get().sourceFps,30);
+  assert.equal(get().effective,true);
+  await p.state.select(120);
+  await p.flush();
+  assert.equal(get().fps,120);
+  assert.equal(get().visibleFps,60);
+  assert.equal(get().outputFps,60000/1001);
+  p.video.currentTime=2.1;
+  await p.intervals.get(500)();
+  assert.equal(get().visibleFps,120);
+  assert.equal(get().outputFps,120000/1001);
+  p.video.seeking=true;
+  assert.equal(get().effective,false);
+  assert.equal(get().visibleFps,0);
+  await p.state.restoreNative(()=>{});
+  assert.equal(get().visibleFps,0);
+});
 
 test('incompatible source, codec, audio layout or noncoincident NTSC boundary uses the attach path', async () => {
   for (const variant of ['identity','codec','mime','audio','paused','fractional','unsupported']) {

@@ -6,7 +6,7 @@
 
 先选原视频的清晰度和音轨，在同一个**清晰度菜单**选择 **60 FPS 插帧** 或 **120 FPS 插帧**。准备期间原视频继续播放。切回任意原生清晰度即可关闭，快捷键为 **Alt+Shift+I**。只使用当前账号实际选中的视频和音轨。点击扩展图标可查看缓冲和掉帧计数。
 
-浏览器扩展复用本机连接配置。见[安装与播放设置](docs/browser.md)、[二倍速播放诊断](docs/playback-diagnostics.md)和[真实网页验证](docs/validation-2.2.0-browser.json)。
+点击 Chrome 工具栏的扩展图标，直接在小窗调整帧率、编码、缓冲和自动开启，或切到“服务连接”测试本机配置。保存和测试期间视频页保持打开。见[安装与播放设置](docs/browser.md)、[二倍速播放诊断](docs/playback-diagnostics.md)和[真实网页验证](docs/validation-2.2.0-browser.json)。
 
 ## mpv 播放
 

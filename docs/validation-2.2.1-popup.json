@@ -1,0 +1,126 @@
+{
+  "version": "2.2.1",
+  "date": "2026-12-26",
+  "passed": true,
+  "environment": {
+    "browser": "Google Chrome 159.0.8154.58, Linux arm64, Xvfb",
+    "build": "Unpacked release candidate in two isolated guest profiles",
+    "method": "chrome.action.openPopup() with POPUP context and tabId -1 confirmed via chrome.runtime.getContexts(). CDP preference emulation for light and dark mode.",
+    "transport": "Installed native host with disposable configurations, synthetic test keys and loopback HTTP fixtures. No live GPU requests."
+  },
+  "displays": [
+    {
+      "physicalPixels": [
+        1680,
+        1080
+      ],
+      "scale": 1,
+      "lightAndDarkPanels": [
+        "playback",
+        "service"
+      ],
+      "popupCssPixels": [
+        380,
+        502
+      ],
+      "bodyFont": "13px",
+      "tabsBefore": 2,
+      "tabsAfter": 2,
+      "longError": {
+        "popupCssPixels": [
+          395,
+          600
+        ],
+        "scrollY": [
+          0,
+          205,
+          0
+        ],
+        "saveStayedVisible": true,
+        "recoveredCssPixels": [
+          380,
+          502
+        ]
+      }
+    },
+    {
+      "physicalPixels": [
+        1366,
+        768
+      ],
+      "scale": 1.25,
+      "lightAndDarkPanels": [
+        "playback",
+        "service"
+      ],
+      "popupCssPixels": [
+        380,
+        502
+      ],
+      "bodyFont": "13px",
+      "tabsBefore": 2,
+      "tabsAfter": 2,
+      "longError": {
+        "popupCssPixels": [
+          396,
+          526
+        ],
+        "scrollY": [
+          0,
+          280,
+          0
+        ],
+        "saveStayedVisible": true,
+        "recoveredCssPixels": [
+          380,
+          502
+        ]
+      }
+    }
+  ],
+  "checks": {
+    "tabs": "Bilibili video and non-video tabs. Reopening the popup preserved both tab identities, made no options tab and kept the selected tab active.",
+    "keyboard": [
+      "Tab focus order",
+      "Left/Right panel switching",
+      "Home/End panel switching",
+      "radio selection"
+    ],
+    "controls": "Toggle enabled on a Bilibili video, disabled off-site. Settings remained editable in both contexts.",
+    "errors": [
+      "AV1 target above peak",
+      "forward buffer below minimum",
+      "invalid service address or path",
+      "invalid direct IP",
+      "missing or short API key",
+      "HTTP 503, then successful retry"
+    ],
+    "setup": "An unconfigured profile opened the service panel and focused the missing field on validation. Saving valid test settings then reported AV1, H.264 and 60/120 FPS.",
+    "privacy": "No key prefill, no key in extension storage, blank input preserved the current key. Native configuration and test key files had mode 0600.",
+    "crossPanel": {
+      "method": "Edit playback, switch to service, save. Repeat with Save and Test, close, reopen on a different tab and compare.",
+      "save": {
+        "fps": 120,
+        "codec": "av1",
+        "targetMbps": 10,
+        "peakMbps": 17,
+        "forwardSeconds": 18,
+        "backSeconds": 0,
+        "cacheMiB": 192,
+        "h264Qp": 15
+      },
+      "saveAndTestReopened": {
+        "fps": 120,
+        "codec": "av1",
+        "targetMbps": 11,
+        "peakMbps": 17,
+        "forwardSeconds": 24,
+        "backSeconds": 8,
+        "cacheMiB": 224,
+        "h264Qp": 15
+      }
+    },
+    "unchangedServiceFileOnPlaybackOnlySave": true,
+    "runtimeExceptions": 0
+  }
+}

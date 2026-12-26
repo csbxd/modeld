@@ -100,7 +100,7 @@ function readPreferences() {
       // incomplete field can fall back to its previously saved value.
       if (field.closest('#av1-fields, #h264-fields')?.hidden) continue;
       const range = field.max ? field.min + ' 至 ' + field.max : '不小于 ' + field.min;
-      invalid(id, title + '请填写' + range + '的整数');
+      invalid(id, title + '须为 ' + range + ' 的整数');
     }
     result[key] = value;
   }

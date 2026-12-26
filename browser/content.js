@@ -1,271 +1,513 @@
-(()=>{
-  if(globalThis.__modeldBrowserContent)return;
-  globalThis.__modeldBrowserContent=true;
-  const call=async(type,values={})=>{
-    const reply=await chrome.runtime.sendMessage({type,...values});
-    if(!reply?.ok)throw Error(reply?.error||'扩展连接失败');return reply.value;
-  };
-  const bytes=value=>{const text=atob(value.base64),result=new Uint8Array(text.length);for(let i=0;i<text.length;i++)result[i]=text.charCodeAt(i);return result;};
-  const routeKey=()=>location.pathname+'?p='+(new URLSearchParams(location.search).get('p')||'1');
-  const video=()=>document.querySelector('.bpx-player-video-wrap video,video,bwp-video');
-  let player=null,closing=null,epoch=0,preferences=null,starting=false,phase='off',error='',originalRoute='';
-  const root=document.createElement('div');root.id='modeld-browser';
-  const shadow=root.attachShadow({mode:'open'});
-  shadow.innerHTML=`<style>
-    :host{position:absolute;display:block;width:max-content;max-width:100%;margin:0;padding:8px 0;box-sizing:border-box;font:12px/1.4 system-ui,sans-serif;color:#334b48}
-    section{display:flex;align-items:center;gap:7px;background:#f1f6f5;border:1px solid #dbe6e3;border-radius:7px;padding:3px 5px}
-    button{font:inherit;cursor:pointer;color:inherit;border:0;border-radius:5px;background:transparent;padding:5px 7px;white-space:nowrap}
-    button:hover{background:#16836718}button.active{background:#168367;color:#fff}
-    small{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#58736b}
-    .error{color:#a43119}button:focus-visible{outline:2px solid #168367}
-    :host([data-controls]){position:static;display:inline-flex;width:auto;flex-shrink:0;margin:0;padding:0;color:#fff}
-    :host([data-controls]) section{background:transparent;border:0;padding:0}
-    :host([data-controls]) small{color:#d9e7e2;max-width:140px}
-    :host([data-controls]) .error{color:#ffbca9}
-  </style><section><button id="toggle" title="Alt+Shift+I">插帧 60 FPS</button><small id="state">未开启</small><button id="settings" title="插帧设置">⚙</button></section>`;
-  const button=shadow.querySelector('#toggle'),label=shadow.querySelector('#state');
-  function render(){
-    button.classList.toggle('active',phase==='on'||phase==='buffering');
-    button.disabled=!!closing;
-    button.textContent=closing?'恢复原流':starting?'取消准备':phase==='on'||phase==='buffering'?'关闭插帧':'插帧 60 FPS';
-    const playing=player?.preferences.videoCodec==='av1'?'AV1 VBR · 60 fps':'60 fps';
-    label.textContent=error||({off:'未开启',opening:'准备中',closing:'恢复原流中',on:playing,buffering:'缓冲中'}[phase]||phase);
-    label.classList.toggle('error',!!error);label.title=error;
-    root.dataset.state=phase;
+(() => {
+  if (globalThis.__modeldBrowserContent22) return;
+  globalThis.__modeldBrowserContent22 = true;
+  async function call(type, values = {}) {
+    const reply = await chrome.runtime.sendMessage({type, ...values});
+    if (!reply?.ok) throw Object.assign(Error(reply?.error || '扩展连接失败'), {code:reply?.code});
+    return reply.value;
   }
-  const layoutObserver=new MutationObserver(()=>mount());
-  const sizeObserver=new ResizeObserver(()=>mount());
-  sizeObserver.observe(root);
-  let observedContainer=null,spacing=null,layoutFrame=0;
-  function scheduleLayout(){
-    if(layoutFrame)return;
-    layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;mount();});
+  function bytes({base64}) {
+    if (Uint8Array.fromBase64) return Uint8Array.fromBase64(base64);
+    const text = atob(base64), result = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) result[i] = text.charCodeAt(i);
+    return result;
   }
-  function restoreSpacing(){
-    if(!spacing)return;
-    const {element,value,priority,applied}=spacing;
-    if(element.style.getPropertyValue('margin-bottom')===applied){
-      if(value)element.style.setProperty('margin-bottom',value,priority);
-      else element.style.removeProperty('margin-bottom');
+  const routeKey = () => location.pathname + '?p=' + (new URLSearchParams(location.search).get('p') || '1');
+  const video = () => document.querySelector('.bpx-player-video-wrap video,.bpx-player-video-wrap bwp-video')
+    || document.querySelector('video,bwp-video');
+  function hasRange(v, time) {
+    for (let i = 0; i < v.buffered.length; i++) {
+      if (v.buffered.start(i) <= time + 0.08 && v.buffered.end(i) > time + 1e-6) return i;
     }
-    sizeObserver.unobserve(element);
-    spacing=null;
+    return -1;
   }
-  function reserveSpacing(element,height){
-    if(spacing?.element!==element)restoreSpacing();
-    if(!spacing||element.style.getPropertyValue('margin-bottom')!==spacing.applied){
-      spacing={element,value:element.style.getPropertyValue('margin-bottom'),
-        priority:element.style.getPropertyPriority('margin-bottom'),
-        base:parseFloat(getComputedStyle(element).marginBottom)||0};
-      sizeObserver.observe(element);
-    }
-    element.style.setProperty('margin-bottom',String(spacing.base+height)+'px',spacing.priority);
-    spacing.applied=element.style.getPropertyValue('margin-bottom');
+  function ahead(v) {
+    const i = hasRange(v, v.currentTime);
+    return i < 0 ? 0 : v.buffered.end(i) - v.currentTime;
   }
-  function mount(){
-    const container=document.querySelector('.bpx-player-container')||document.querySelector('#bilibili-player,.bpx-player-primary-area');
-    if(!container){
-      restoreSpacing();layoutObserver.disconnect();observedContainer=null;
-      root.remove();return;
-    }
-    const playerContainer=container.closest('#bilibili-player')||container;
-    if(observedContainer!==playerContainer){
-      layoutObserver.disconnect();
-      layoutObserver.observe(playerContainer,{attributes:true,attributeFilter:['class']});
-      observedContainer=playerContainer;
-    }
-    const fullscreen=document.fullscreenElement?.contains(container)||container.closest('.mode-webscreen,.mode-fullscreen');
-    const controls=fullscreen&&container.querySelector('.bpx-player-control-bottom-right');
-    root.toggleAttribute('data-controls',!!controls);
-    if(controls){
-      restoreSpacing();
-      if(root.parentElement!==controls)controls.prepend(root);
-      return;
-    }
-    const wrapper=container.closest('#playerWrap,.player-wrap')||playerContainer;
-    // Vue owns the wrapper's siblings. Keep extension nodes outside its hydrated tree.
-    if(root.parentElement!==document.body)document.body.append(root);
-    const rect=wrapper.getBoundingClientRect();
-    root.style.top=String(rect.bottom+scrollY)+'px';
-    root.style.left=String(rect.left+scrollX)+'px';
-    reserveSpacing(wrapper,root.getBoundingClientRect().height);
+  // Estimate only the first two media requests, after the session has opened.
+  // For a constant cadence, gcd(source, output) frames/s coincide exactly. A
+  // 30 -> 60 conversion therefore costs about half as much inference as 60 -> 120.
+  const recent = new Map();
+  function preparation(media, codec) {
+    const {width, height, source_fps: source, output_fps: target, segment_seconds: seconds} = media;
+    const area = width * height / (1920 * 1080);
+    if (!area || !source) return {wall: 0, record() {}};
+    const nominal = Math.round(source);
+    const aligned = Math.abs(source - nominal) < 0.001 || Math.abs(source - nominal * 1000 / 1001) < 0.001;
+    let common = target, other = nominal;
+    while (other) [common, other] = [other, common % other];
+    const generated = target - (aligned ? common : 0);
+    // s8030 sustains about 68 new 1080p FP32 frames/s. Include the measured
+    // per-segment decode/encode/transfer margin and learn from this tab's runs.
+    const estimate = 2 * seconds * area * (generated / 68 + 0.12);
+    const key = [width, height, source.toFixed(2), target, seconds, codec].join('/');
+    const wall = recent.get(key) ?? (area >= 0.4 ? estimate : 0);
+    return {wall, record(elapsed) {
+      if (elapsed < 0.05) return;
+      // A one-time cold profile build should not cause long waits on warm opens.
+      const measured = Math.min(elapsed, estimate * 1.5 + 0.4);
+      if (recent.size >= 8 && !recent.has(key)) recent.delete(recent.keys().next().value);
+      recent.set(key, wall ? wall * 0.4 + measured * 0.6 : measured);
+    }};
   }
-  function hasRange(v,time){for(let i=0;i<v.buffered.length;i++)if(v.buffered.start(i)<=time+0.08&&v.buffered.end(i)>time+0.02)return i;return -1;}
-  class Playback{
-    constructor(opened){
-      this.created=opened.created;this.preferences=opened.preferences;this.media=this.created.manifest.media;
-      this.video=video();this.source=new MediaSource();this.url=URL.createObjectURL(this.source);
-      this.running=true;this.loaded=new Set();this.generation=0;this.serial=Promise.resolve();this.busy=false;
-      this.events=[];this.initializing=true;
+  let player = null, preparing = null, closing = null, restoring = null, epoch = 0, fps = 0;
+  let phase = 'off', error = '', originalRoute = '';
+  const menu = globalThis.modeldQualityMenu(select, restoreNative);
+  function render() { menu.update({phase, fps, error, detail: player?.detail || ''}); }
+
+  class Playback {
+    constructor(opened, replacing) {
+      this.created = opened.created;
+      this.preferences = opened.preferences;
+      this.media = this.created.manifest.media;
+      this.identity = opened.source?.identity;
+      this.video = video();
+      this.source = new MediaSource();
+      this.url = URL.createObjectURL(this.source);
+      this.sourceClosed = () => {
+        if (this.running && player === this) stop();
+      };
+      this.source.addEventListener('sourceclose', this.sourceClosed);
+      this.replacing = replacing;
+      this.attached = false;
+      this.running = true;
+      this.generation = 0;
+      this.serial = Promise.resolve();
+      this.busy = false;
+      this.events = [];
+      this.initializing = true;
+      this.tailAppended = false;
     }
-    failure(error){if(this.running&&player===this)fail(error);}
-    listen(type,handler){this.video.addEventListener(type,handler);this.events.push([type,handler]);}
-    mutate(work){
-      const promise=this.serial.then(async()=>{
-        if(!this.running)return;
-        if(this.buffer?.updating)await new Promise((resolve,reject)=>{this.buffer.addEventListener('updateend',resolve,{once:true});this.buffer.addEventListener('error',()=>reject(Error('视频缓冲写入失败')),{once:true});});
-        if(!this.running)return;
-        return work();
+    failure(cause) {
+      if (this.running && player === this) fail(cause);
+    }
+    listen(type, handler) {
+      this.video.addEventListener(type, handler);
+      this.events.push([type, handler]);
+    }
+    mutate(work) {
+      const promise = this.serial.then(() => {
+        if (this.running) return work();
       });
-      this.serial=promise.catch(()=>{});return promise;
+      this.serial = promise.catch(() => {});
+      return promise;
     }
-    append(data){
-      return this.mutate(()=>new Promise((resolve,reject)=>{
-        const done=()=>{this.buffer.removeEventListener('error',fail);resolve();};
-        const fail=()=>{this.buffer.removeEventListener('updateend',done);reject(Error('浏览器解码缓冲出错'));};
-        this.buffer.addEventListener('updateend',done,{once:true});this.buffer.addEventListener('error',fail,{once:true});
-        try{this.buffer.appendBuffer(data);}catch(error){this.buffer.removeEventListener('updateend',done);this.buffer.removeEventListener('error',fail);reject(error);}
+    write(work) {
+      return this.mutate(() => new Promise((resolve, reject) => {
+        const cleanup = () => {
+          for (const type of ['updateend', 'error', 'abort']) this.buffer.removeEventListener(type, done);
+        };
+        const done = event => {
+          cleanup();
+          if (event.type === 'updateend' || !this.running) resolve();
+          else reject(Error('浏览器解码缓冲出错'));
+        };
+        for (const type of ['updateend', 'error', 'abort']) this.buffer.addEventListener(type, done);
+        try { work(); } catch (e) { cleanup(); reject(e); }
       }));
     }
-    async begin(){
-      if(!MediaSource.isTypeSupported(this.created.mime_type)){
-        const message=this.preferences.videoCodec==='av1'
-          ?'这台浏览器不能播放 AV1 插帧，请在扩展设置中选择 H.264'
-          :'这台浏览器不能解码插帧输出';
-        throw Error(message);
-      }
-      const opened=new Promise(resolve=>this.source.addEventListener('sourceopen',resolve,{once:true}));
-      const saved=await call('page.takeover',{value:{url:this.url,duration:this.media.duration_seconds}});
-      await opened;if(!this.running)return;
-      this.buffer=this.source.addSourceBuffer(this.created.mime_type);
-      await this.append(bytes(await call('media.init')));
-      if(!this.running)return;
-      this.source.duration=this.media.duration_seconds;
-      this.initialTarget=Math.min(saved.position,this.media.duration_seconds-0.05);
-      this.video.currentTime=this.initialTarget;
-      this.listen('modeld.before-seek',()=>{
-        if(this.source.readyState==='ended'&&!this.buffer.updating)
-          this.buffer.timestampOffset=this.buffer.timestampOffset;
-      });
-      this.listen('seeking',()=>{if(this.initializing||!this.running)return;this.generation++;this.loaded.clear();this.pump().catch(error=>this.failure(error));});
-      this.listen('play',()=>call('session.pause',{paused:false}).catch(()=>{}));
-      this.listen('pause',()=>call('session.pause',{paused:true}).catch(()=>{}));
-      this.listen('error',()=>{if(this.running)fail(Error('视频解码失败，请关闭后重试'));});
-      await this.fill(this.initialTarget,Math.min(2,this.media.segment_count));
-      if(!this.running)return;
-      this.initializing=false;
-      const range=hasRange(this.video,this.initialTarget);
-      if(range>=0&&this.video.currentTime<this.video.buffered.start(range))this.video.currentTime=this.video.buffered.start(range)+0.001;
-      if(!saved.paused)await this.video.play().catch(()=>{});
-      await call('session.pause',{paused:this.video.paused}).catch(()=>{});
-      this.timer=setInterval(()=>this.pump().catch(error=>this.failure(error)),300);
-      this.statusTimer=setInterval(()=>{
-        if(!this.running)return;
-        const range=hasRange(this.video,this.video.currentTime);
-        phase=!this.video.paused&&range<0?'buffering':'on';render();
-        root.dataset.position=String(this.video.currentTime);
-        root.dataset.width=String(this.video.videoWidth);root.dataset.height=String(this.video.videoHeight);
-        root.dataset.frames=String(this.video.getVideoPlaybackQuality?.().totalVideoFrames||0);
-      },500);
-      phase='on';render();this.pump().catch(error=>this.failure(error));
+    append(data) { return this.write(() => this.buffer.appendBuffer(data)); }
+    boundary(index) {
+      const {segment_seconds, output_rate} = this.media;
+      if (!output_rate) return index * segment_seconds;
+      const {numerator, denominator} = output_rate;
+      // The first video PTS at or after the nominal segment boundary.
+      return Math.ceil(index * segment_seconds * numerator / denominator) * denominator / numerator;
     }
-    async fill(time,count){
-      const start=Math.max(0,Math.floor(time/this.media.segment_seconds)),generation=this.generation;
-      let appendedTail=false;
-      for(let i=start;i<Math.min(this.media.segment_count,start+count);i++){
-        if(!this.running||generation!==this.generation)return;
-        if(this.loaded.has(i)&&this.segmentPresent(i))continue;
-        const data=await call('media.segment',{index:i});
-        if(!this.running||generation!==this.generation)return;
-        await this.append(bytes(data));this.loaded.add(i);
-        if(i===this.media.segment_count-1)appendedTail=true;
+    index(time) {
+      const i = Math.floor(time / this.media.segment_seconds);
+      return Math.min(this.media.segment_count - 1, Math.max(0, time < this.boundary(i) ? i - 1 : i));
+    }
+    request(type, values = {}) { return call(type, {session: this.created.id, ...values}); }
+    hold(value) {
+      this.switching = value;
+      if (!value) this.committing = false;
+      // Retain just enough of the current quality to cover the handoff. While
+      // staging, suppress this lease's extra GPU prefetch, not explicit reads.
+      this.request('session.pause', {paused:value || this.video.paused}).catch(() => {});
+    }
+    segment(index) { return this.request('media.segment', {index}).then(bytes); }
+    async prepare() {
+      // Keep DASH playing while the GPU and network prepare the first playable range.
+      const v = this.video, seconds = this.media.segment_seconds;
+      const init = this.request('media.init').then(bytes);
+      const prediction = preparation(this.media, this.preferences.videoCodec);
+      let lead = v.paused || !prediction.wall ? 0 : prediction.wall * v.playbackRate;
+      for (let pass = 0; pass < 3 && this.running; pass++) {
+        const startTime = v.currentTime, began = Date.now();
+        const usableLead = this.replacing ? Math.min(lead, Math.max(0, ahead(v) - 0.15)) : lead;
+        const first = Math.min(this.index(startTime + usableLead), Math.max(this.index(startTime), this.media.segment_count - 2));
+        // Let the server prefetch N+1 after N. Racing two HTTP requests here can
+        // run N+1 first, forcing two extra DASH seeks on the serial GPU worker.
+        const [header, initial] = await Promise.all([init, this.segment(first)]);
+        if (!this.running) return;
+        const segments = [initial];
+        let next = first + 1;
+        if (next < this.media.segment_count) segments.push(await this.segment(next++));
+        if (!this.running) return;
+        if (pass === 0 && segments.length === 2) prediction.record((Date.now() - began) / 1000);
+        if (!v.paused && next < this.media.segment_count && this.index(v.currentTime) === next - 1 &&
+            this.boundary(next) - v.currentTime < 0.75 * v.playbackRate) {
+          segments.push(await this.segment(next++));
+        }
+        const elapsed = (Date.now() - began) / 1000;
+        const end = Math.min(this.media.duration_seconds, this.boundary(next));
+        // At high playback rates the first range may already have passed. Align the
+        // next render to a future boundary using the measured preparation time.
+        const deadline = Date.now() + 5500;
+        while (this.running && !v.paused && v.currentTime < this.boundary(first) &&
+               v.currentTime >= startTime && Date.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 40));
+        }
+        if (this.index(v.currentTime) >= first && this.index(v.currentTime) < next &&
+            (v.paused || end === this.media.duration_seconds || end - v.currentTime > 0.5 * v.playbackRate)) {
+          // A nearby buffered keyframe avoids decoding almost a whole GOP
+          // just to display its final frames. Let the original reach it naturally.
+          const current = this.index(v.currentTime), boundary = this.boundary(current + 1);
+          if (current + 1 < next && boundary - v.currentTime < 0.4 * v.playbackRate) {
+            const until = Date.now() + 480;
+            while (this.running && !v.paused && !v.seeking && v.readyState >= 3 &&
+                   this.index(v.currentTime) === current && Date.now() < until)
+              await new Promise(resolve => setTimeout(resolve, 12));
+          }
+          return {header, first, segments};
+        }
+        lead = v.paused || v.currentTime < this.boundary(first) ? 0 :
+          Math.min(2.5 * seconds, elapsed) * v.playbackRate + seconds / 2;
       }
-      // Signal EOF once the tail is available, including a tail retained across a backward seek.
-      if(appendedTail||this.segmentPresent(this.media.segment_count-1)){
-        await this.mutate(()=>{
-          if(this.source.readyState==='open')this.source.endOfStream();
+      if (this.running) throw Error('当前进度变化太快，请暂停片刻再选择插帧');
+    }
+    async begin() {
+      if (!MediaSource.isTypeSupported(this.created.mime_type)) {
+        throw Error(this.preferences.videoCodec === 'av1'
+          ? '这台浏览器不能播放 AV1 插帧，请在扩展设置中选择 H.264'
+          : '这台浏览器不能解码插帧输出');
+      }
+      const prepared = await this.prepare();
+      if (!this.running) return;
+      if (routeKey() !== originalRoute || !this.video.isConnected || this.video !== video()) {
+        throw Error('播放器已切换，请重新选择插帧');
+      }
+      if (this.replacing) {
+        // commit closes the old HTTP connection. Invalidate its outstanding
+        // reads before a canceled GET can tear down the new selection.
+        player.committing = true;
+        player.generation++;
+        await this.request('session.commit');
+        if (!this.running) return;
+        // Only retire the current player after the new media is in memory.
+        player.discard();
+        player = this;
+        preparing = null;
+      }
+      const opened = new Promise(resolve => {
+        this.cancelOpen = resolve;
+        this.source.addEventListener('sourceopen', resolve, {once: true});
+      });
+      this.attached = true;
+      this.takeover = call('page.takeover', {value: {
+        url: this.url, duration: this.media.duration_seconds, identity: this.identity
+      }});
+      const saved = await this.takeover;
+      if (!this.running) return;
+      this.listen('error', () => this.failure(Error('视频解码失败，已切回原流')));
+      const timeout = setTimeout(() => this.failure(Error('浏览器未能打开插帧媒体')), 8000);
+      await opened;
+      clearTimeout(timeout);
+      if (!this.running) return;
+      this.buffer = this.source.addSourceBuffer(this.created.mime_type);
+      await this.append(prepared.header);
+      if (!this.running) return;
+      this.source.duration = this.media.duration_seconds;
+      const target = Math.max(0, Math.min(saved.position, this.media.duration_seconds - 0.001));
+      this.video.currentTime = target;
+      this.listen('modeld.before-seek', () => {
+        // Reopen an ended MediaSource before a native seek into an evicted range.
+        if (this.source.readyState === 'ended' && !this.buffer.updating)
+          this.buffer.timestampOffset = this.buffer.timestampOffset;
+      });
+      this.listen('seeking', () => {
+        if (this.initializing || !this.running) return;
+        this.generation++;
+        this.pump().catch(cause => this.failure(cause));
+      });
+      this.listen('play', () => this.request('session.pause', {paused: !!this.switching}).catch(() => {}));
+      this.listen('pause', () => this.request('session.pause', {paused: true}).catch(() => {}));
+      const skip = Math.max(0, this.index(target) - prepared.first);
+      for (const data of prepared.segments.slice(skip)) {
+        if (!this.running) return;
+        await this.append(data);
+      }
+      if (!this.running) return;
+      await this.finishTail(skip < prepared.segments.length && prepared.first + prepared.segments.length === this.media.segment_count);
+      if (!this.running) return;
+      this.initializing = false;
+      const range = hasRange(this.video, target);
+      if (range >= 0 && this.video.currentTime < this.video.buffered.start(range))
+        this.video.currentTime = this.video.buffered.start(range) + 0.001;
+      if (range < 0 && !this.video.ended) await this.fill(this.index(target), 2);
+      if (!this.running) return;
+      if (!saved.paused) this.video.play().catch(() => {});
+      this.video.dispatchEvent(new Event('modeld.handoff'));
+      this.request('session.pause', {paused: this.video.paused}).catch(() => {});
+      this.timer = setInterval(() => this.pump().catch(cause => this.failure(cause)), 300);
+      this.statusTimer = setInterval(() => this.status(), 500);
+      phase = 'on';
+      render();
+      this.pump().catch(cause => this.failure(cause));
+    }
+    status() {
+      if (!this.running || this.switching) return;
+      const v = this.video, playing = !v.paused && !v.ended && !v.seeking;
+      const buffer = ahead(v), waiting = playing && v.readyState < 3 && buffer < 0.15;
+      const next = waiting ? 'buffering' : 'on';
+      const quality = v.getVideoPlaybackQuality?.();
+      const now = Date.now();
+      // Dropped frames can be caused by decoding, presentation, or a refresh-rate
+      // limit. Only report the observation, separately from waiting for segments.
+      if (!playing || waiting || !quality) {
+        this.sample = null;
+        this.drops = '';
+      } else if (!this.sample || now - this.sample.at >= 2000) {
+        if (this.sample) {
+          const frames = quality.totalVideoFrames - this.sample.frames;
+          const dropped = quality.droppedVideoFrames - this.sample.dropped;
+          this.drops = buffer > 1 && frames > 0 && dropped > frames * 0.05
+            ? '已缓冲，近两秒播放掉帧 ' + dropped + ' / ' + frames : '';
+        }
+        this.sample = {at: now, frames: quality.totalVideoFrames, dropped: quality.droppedVideoFrames};
+      }
+      const detail = waiting ? '正在等待插帧分段' : this.drops || '';
+      if (phase !== next || this.detail !== detail) {
+        phase = next; this.detail = detail; render();
+      }
+    }
+    async finishTail(appended) {
+      if (appended) this.tailAppended = true;
+      if (appended || this.segmentPresent(this.media.segment_count - 1)) {
+        await this.mutate(() => {
+          if (this.source.readyState === 'open') this.source.endOfStream();
         });
       }
     }
-    segmentPresent(index){
-      const start=index*this.media.segment_seconds;
-      const end=Math.min(start+this.media.segment_seconds,this.media.duration_seconds);
-      const tolerance=Math.min(0.08,(end-start)/4);
-      for(let i=0;i<this.video.buffered.length;i++)
-        if(this.video.buffered.start(i)<=start+tolerance&&this.video.buffered.end(i)>=end-tolerance)return true;
+    async fill(start, count) {
+      const generation = this.generation;
+      let tail = false;
+      for (let i = start; i < Math.min(this.media.segment_count, start + count); i++) {
+        if (!this.running || generation !== this.generation) return;
+        if (this.segmentPresent(i)) continue;
+        const data = await this.segment(i);
+        if (!this.running || generation !== this.generation) return;
+        await this.append(data);
+        if (i === this.media.segment_count - 1) tail = true;
+      }
+      await this.finishTail(tail);
+    }
+    segmentPresent(index) {
+      // Audio rounding can cover a tiny unrequested video tail. Only an actual
+      // successful final append authorizes endOfStream.
+      if (index === this.media.segment_count - 1 && !this.tailAppended) return false;
+      const start = this.boundary(index);
+      const end = Math.min(this.boundary(index + 1), this.media.duration_seconds);
+      const tolerance = Math.min(0.08, (end - start) / 4);
+      const ranges = this.video.buffered;
+      for (let i = 0; i < ranges.length; i++)
+        if (ranges.start(i) <= start + tolerance && ranges.end(i) >= end - tolerance) return true;
       return false;
     }
-    async pump(){
-      // Appending after a seek reopens an ended MediaSource.
-      if(!this.running||this.busy||!this.buffer||this.source.readyState==='closed')return;
-      if(this.source.readyState==='ended'&&this.video.ended)return;
-      this.busy=true;
-      try{
-        const position=this.video.currentTime,range=hasRange(this.video,position);
-        const end=range>=0?this.video.buffered.end(range):position;
-        if(end-position<this.preferences.bufferSeconds){
-          let index=Math.floor((end+0.025)/this.media.segment_seconds);
-          if(range<0)index=Math.floor(position/this.media.segment_seconds);
-          await this.fill(index*this.media.segment_seconds,2);
+    async pump() {
+      if (!this.running || this.busy || this.committing || !this.buffer || this.source.readyState === 'closed') return;
+      if (this.source.readyState === 'ended' && this.video.ended) return;
+      this.busy = true;
+      const generation = this.generation;
+      try {
+        // MSE extends removals to the next random access point. Keep the current
+        // GOP and the AAC packet overlapping its start, even with zero lookback.
+        const keep = this.video.currentTime - this.preferences.backSeconds;
+        if (keep > 0) {
+          const trim = this.boundary(this.index(keep)) - 0.08;
+          if (this.video.buffered.length && this.video.buffered.start(0) < trim - 5) {
+            await this.write(() => this.buffer.remove(0, trim));
+            if (!this.running || generation !== this.generation) return;
+            await this.finishTail(false);
+          }
         }
-        const trim=position-this.preferences.backSeconds;
-        if(trim>0&&this.video.buffered.length&&this.video.buffered.start(0)<trim-5)
-          await this.mutate(()=>new Promise((resolve,reject)=>{this.buffer.addEventListener('updateend',resolve,{once:true});try{this.buffer.remove(0,trim);}catch(error){reject(error);}}));
-      }catch(error){
-        if(error.name!=='QuotaExceededError')throw error;
-      }finally{this.busy=false;}
+        if (!this.running || generation !== this.generation) return;
+        const position = this.video.currentTime, available = ahead(this.video);
+        const end = position + available;
+        const atEnd = this.tailAppended && this.source.readyState === 'ended' &&
+          end >= this.media.duration_seconds - 0.02;
+        // When both leases are alive, the visible stream keeps a small safety
+        // margin and leaves the remaining GPU time to the requested quality.
+        const target = this.switching ? Math.min(this.preferences.bufferSeconds,
+          Math.max(2 * this.media.segment_seconds, 3 * this.video.playbackRate)) : this.preferences.bufferSeconds;
+        if (available < target && !atEnd) {
+          const start = this.index(end + (available ? 0.025 : 0));
+          await this.fill(start, this.switching ? 1 : 2);
+        }
+      } catch (cause) {
+        if (generation === this.generation && cause.name !== 'QuotaExceededError') throw cause;
+      } finally {
+        this.busy = false;
+        if (this.running && generation !== this.generation) this.pump().catch(cause => this.failure(cause));
+      }
     }
-    async stop(){
-      this.running=false;this.generation++;
-      clearInterval(this.timer);clearInterval(this.statusTimer);
-      for(const [type,handler]of this.events)this.video.removeEventListener(type,handler);
-      if(this.buffer?.updating)try{this.buffer.abort();}catch{}
-      const closed=call('session.stop').catch(()=>{});
-      await call('page.restore').catch(()=>{});
-      await closed;
+    retire() {
+      this.running = false;
+      this.generation++;
+      this.source.removeEventListener('sourceclose', this.sourceClosed);
+      this.cancelOpen?.();
+      clearInterval(this.timer);
+      clearInterval(this.statusTimer);
+      for (const [type, handler] of this.events) this.video.removeEventListener(type, handler);
+      if (this.buffer?.updating) try { this.buffer.abort(); } catch {}
+    }
+    discard() {
+      this.retire();
       URL.revokeObjectURL(this.url);
     }
+    async restore() {
+      this.retire();
+      await this.takeover?.catch(() => {});
+      try {
+        if (this.attached) await call('page.restore');
+      } finally { URL.revokeObjectURL(this.url); }
+    }
   }
-  async function stop(){
-    if(closing)return closing;
-    epoch++;starting=false;
-    const current=player;player=null;
-    phase='closing';
-    closing=(async()=>{
-      if(current)await current.stop();else await call('session.stop').catch(()=>{});
-    })().finally(()=>{closing=null;phase='off';render();});
-    render();return closing;
+
+  async function stop() {
+    epoch++;
+    if (closing) return closing;
+    preparing?.discard();
+    preparing = null;
+    const current = player;
+    player = null;
+    phase = 'closing';
+    restoring = current?.restore().catch(cause => { error = cause.message; }) || Promise.resolve();
+    closing = Promise.all([restoring, call('session.stop').catch(() => {})]).finally(() => {
+      closing = null; restoring = null; phase = 'off'; fps = 0; render();
+    });
+    render();
+    return closing;
   }
-  async function fail(cause){
-    const message=cause?.message||String(cause);
-    await stop();error=message;render();
+  async function fail(cause) {
+    const message = cause?.message || String(cause);
+    const stopped = stop(), current = epoch;
+    await stopped;
+    if (current !== epoch) return;
+    error = message;
+    render();
   }
-  async function toggle(){
-    if(closing)return;
-    if(starting||player){await stop();return;}
-    error='';phase='opening';starting=true;render();const current=++epoch;
-    try{
-      const opened=await call('session.open');
-      if(current!==epoch)return;
-      player=new Playback(opened);
-      originalRoute=routeKey();
-      await player.begin();
-      if(current!==epoch){await stop();return;}
-      starting=false;render();
-    }catch(cause){if(current===epoch)await fail(cause);}
+  async function restoreNative(resume) {
+    const route = routeKey(), original = video();
+    const stopped = stop(), latest = epoch;
+    // Allow Bilibili's own quality handler as soon as local DASH is ready.
+    // A stalled remote DELETE should never hold a native selection hostage.
+    await restoring;
+    if (route === routeKey() && original === video() && epoch === latest) resume();
+    await stopped;
   }
-  button.addEventListener('click',()=>toggle());
-  shadow.querySelector('#settings').addEventListener('click',()=>chrome.runtime.sendMessage({type:'options.open'}));
-  chrome.runtime.onMessage.addListener((message,sender,reply)=>{
-    if(message.type==='modeld.toggle'){toggle();reply({ok:true});}
-    if(message.type==='modeld.failure')fail(Error(message.error));
+  async function select(targetFps) {
+    if (closing) return;
+    if (phase === 'opening' && player?.switching && !player.committing) {
+      // During a rate switch, either canceling the pending rate or choosing
+      // the visible one again should leave the visible stream untouched.
+      epoch++;
+      preparing?.discard();
+      preparing = null;
+      const keep = player;
+      const canceled = keep.request('session.cancelReplacement').catch(() => {});
+      keep.hold(false);
+      fps = keep.media.output_fps;
+      phase = 'on';
+      render();
+      return canceled;
+    }
+    if (fps === targetFps) return stop();
+    if (phase === 'opening') {
+      const route = routeKey(), original = video();
+      const stopped = stop(), latest = epoch;
+      await stopped;
+      if (epoch !== latest || route !== routeKey() || original !== video()) return;
+    }
+    const previous = player;
+    previous?.hold(true);
+    const current = ++epoch;
+    let replacementId;
+    originalRoute = routeKey();
+    error = ''; phase = 'opening'; fps = targetFps; render();
+    try {
+      const opened = await call('session.open', {targetFps, replace:previous?.created.id});
+      if (current !== epoch) return;
+      if (previous) replacementId = opened.created.id;
+      if (opened.created.manifest.media.output_fps !== targetFps) throw Error('插帧帧率与所选档位不一致');
+      const next = new Playback(opened, !!previous);
+      if (previous) preparing = next;
+      else player = next;
+      await next.begin();
+    } catch (cause) {
+      if (current !== epoch) return;
+      if (previous && player === previous && previous.running) {
+        if (cause.code === 'session_limit') {
+          // A one-slot service must go through the native stream to free its
+          // slot. Keep that stream playing while preparing the new target.
+          const route = routeKey(), original = video(), stopped = stop(), latest = epoch;
+          await stopped;
+          if (epoch === latest && routeKey() === route && video() === original) await select(targetFps);
+          return;
+        }
+        preparing?.discard();
+        preparing = null;
+        if (replacementId) {
+          await call('session.abort', {session:replacementId}).catch(() => {});
+          if (current !== epoch) return;
+        }
+        previous.hold(false);
+        fps = previous.media.output_fps;
+        error = cause.message;
+        phase = 'on';
+        render();
+      } else await fail(cause);
+    }
+  }
+  async function toggle() {
+    if (phase !== 'off') return stop();
+    const current = epoch, route = routeKey();
+    try {
+      const preferences = await call('preferences.get');
+      if (current === epoch && route === routeKey()) await select(preferences.targetFps);
+    } catch (cause) {
+      if (current === epoch) { error = cause.message; render(); }
+    }
+  }
+  chrome.runtime.onMessage.addListener((message, sender, reply) => {
+    if (message.type === 'modeld.toggle') { toggle(); reply({ok: true}); }
+    if (message.type === 'modeld.failure' && phase !== 'off' && !closing) fail(Error(message.error));
+    if (message.type === 'modeld.status') {
+      const v = player?.video, quality = v?.getVideoPlaybackQuality?.();
+      reply({phase, fps, error, detail: player?.detail, ahead: v ? ahead(v) : 0, rate: v?.playbackRate,
+        frames: quality?.totalVideoFrames, dropped: quality?.droppedVideoFrames});
+    }
   });
-  document.addEventListener('keydown',event=>{
-    if(event.altKey&&event.shiftKey&&event.code==='KeyI'&&!event.target.closest('input,textarea,[contenteditable="true"]')){event.preventDefault();toggle();}
+  document.addEventListener('keydown', event => {
+    if (chrome.runtime?.id && event.altKey && event.shiftKey && event.code === 'KeyI' && !event.repeat &&
+        !event.target.closest('input,textarea,[contenteditable="true"]')) {
+      event.preventDefault();
+      toggle();
+    }
   });
-  setInterval(()=>{
-    mount();
-    if(player&&(!player.video.isConnected||routeKey()!==originalRoute))stop();
-  },1000);
-  window.addEventListener('modeld.native-source-change',()=>stop());
-  document.addEventListener('fullscreenchange',()=>mount());
-  window.addEventListener('resize',()=>scheduleLayout());
-  window.addEventListener('scroll',()=>scheduleLayout(),{passive:true});
-  window.addEventListener('pagehide',()=>call('session.stop').catch(()=>{}));
-  mount();render();
-  call('config.get').then(value=>{
-    preferences=value.preferences;
-    if(!value.service.configured){label.textContent='请先配置服务';return;}
-    if(preferences.autoEnable)setTimeout(()=>toggle(),2500);
-  }).catch(cause=>{error='本机组件未连接，点击设置';render();});
+  setInterval(() => {
+    menu.mount();
+    if (phase !== 'off' && (routeKey() !== originalRoute ||
+        (player && (!player.video.isConnected || player.video !== video())))) stop();
+  }, 1000);
+  window.addEventListener('modeld.native-source-change', () => { if (phase !== 'off') stop(); });
+  document.addEventListener('fullscreenchange', menu.mount);
+  window.addEventListener('pagehide', () => { if (phase !== 'off') stop(); else epoch++; });
+  render();
+  call('config.get').then(value => {
+    if (value.service.configured && value.preferences.autoEnable)
+      setTimeout(() => { if (epoch === 0) toggle(); }, 2500);
+  }).catch(() => {}); // The page remains usable if the optional native host is absent.
 })();

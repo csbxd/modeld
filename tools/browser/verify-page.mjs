@@ -35,7 +35,7 @@ async function until(check, label, seconds = 90) {
   throw Error('Timed out waiting for ' + label);
 }
 function snapshot() {
-  const video = document.querySelector('video'), widget = document.querySelector('#modeld-browser');
+  const video = document.querySelector('video'), widget = document.querySelector('[data-modeld-state]');
   const comment = document.querySelector('bili-comments');
   function countComments(node) {
     if (!node) return 0;
@@ -46,12 +46,12 @@ function snapshot() {
     }
     return count;
   }
-  const v = video?.getBoundingClientRect(), w = widget?.getBoundingClientRect();
   return {
-    state: widget?.dataset.state, label: widget?.shadowRoot.querySelector('#state').textContent,
-    widgetCount: document.querySelectorAll('#modeld-browser').length,
-    widgetParent: widget?.parentElement.tagName,
-    overlap: v && w ? Math.max(0, Math.min(v.right, w.right) - Math.max(v.left, w.left)) * Math.max(0, Math.min(v.bottom, w.bottom) - Math.max(v.top, w.top)) : null,
+    state: widget?.dataset.modeldState, label: widget?.dataset.modeldError,
+    widgetCount: document.querySelectorAll('[data-modeld-state]').length,
+    inMenu: !!widget?.matches('.bpx-player-ctrl-quality-menu'),
+    options: [...document.querySelectorAll('[data-modeld-fps]')].map(li => li.dataset.modeldFps),
+    toolbar: !!document.querySelector('#modeld-browser'),
     video: video ? {time: video.currentTime, paused: video.paused, ready: video.readyState,
       volume: video.volume, muted: video.muted, rate: video.playbackRate,
       frames: video.getVideoPlaybackQuality().totalVideoFrames} : null,
@@ -61,7 +61,7 @@ function snapshot() {
   };
 }
 async function toggle(enabled) {
-  await evaluate(() => document.querySelector('#modeld-browser').shadowRoot.querySelector('#toggle').click());
+  await evaluate(() => document.querySelector('[data-modeld-fps="60"]').click());
   await until(async () => {
     const state = await evaluate(snapshot);
     if (enabled && state.state === 'off') throw Error(state.label);
@@ -76,7 +76,7 @@ function rememberPage() {
   const mutations = [];
   const observer = new MutationObserver(records => {
     for (const record of records) {
-      if (record.target.closest?.('#playerWrap,#bilibili-player,#modeld-browser')) continue;
+      if (record.target.closest?.('#playerWrap,#bilibili-player')) continue;
       mutations.push({tag: record.target.nodeName, id: record.target.id || '', type: record.type,
         attribute: record.attributeName, added: record.addedNodes.length, removed: record.removedNodes.length});
     }
@@ -100,16 +100,17 @@ function comparePage() {
 }
 try {
   await cdp.send('Page.navigate', {url: 'https://www.bilibili.com/video/' + bvid + '/'}, session);
-  await until(() => evaluate(() => document.querySelector('#modeld-browser') && document.querySelector('#commentapp')?.firstElementChild && document.querySelector('video')?.readyState >= 3), 'complete page initialization');
+  await until(() => evaluate(() => document.querySelector('[data-modeld-state]') && document.querySelector('#commentapp')?.firstElementChild && document.querySelector('video')?.readyState >= 3), 'complete page initialization');
   await evaluate(() => {
     const video = document.querySelector('video');
     window.player.pause(); video.muted = true; video.volume = 0.37; video.playbackRate = 1.25;
     window.__modeldPageReview = {originalDash: window.player.__core().player};
   });
   report.before = await evaluate(snapshot);
-  assert.equal(report.before.widgetParent, 'BODY');
+  assert.equal(report.before.inMenu, true);
+  assert.deepEqual(report.before.options, ['120','60']);
   assert.equal(report.before.widgetCount, 1);
-  assert.equal(report.before.overlap, 0);
+  assert.equal(report.before.toolbar, false);
   await toggle(true);
   await evaluate(() => window.player.play());
   await sleep(2500);
@@ -121,7 +122,7 @@ try {
   await until(async () => (await evaluate(snapshot)).commentThreads > 0, 'comments loading after interpolation is enabled');
   await sleep(1200);
   report.lazyCommentsOn = await evaluate(snapshot);
-  assert.equal(report.lazyCommentsOn.overlap, 0);
+  assert.equal(report.lazyCommentsOn.toolbar, false);
   await toggle(false);
   await sleep(2500);
   report.off = await evaluate(snapshot);
@@ -153,18 +154,19 @@ try {
   assert.equal(report.consoleErrors.length, 0);
 
   await evaluate(() => {window.scrollTo(0, 0); document.querySelector('.bpx-player-ctrl-web').click();});
-  await until(() => evaluate(() => !!document.querySelector('#bilibili-player.mode-webscreen') && document.querySelector('#modeld-browser').hasAttribute('data-controls')), 'native web fullscreen controls', 10);
-  report.webFullscreen = await evaluate(() => ({mode: window.player.getManifest().screenKind, parent: document.querySelector('#modeld-browser').parentElement.className}));
+  await until(() => evaluate(() => !!document.querySelector('#bilibili-player.mode-webscreen') && !!document.querySelector('.bpx-player-ctrl-quality-menu [data-modeld-fps]')), 'native web fullscreen controls', 10);
+  report.webFullscreen = await evaluate(() => ({mode: window.player.getManifest().screenKind, parent: document.querySelector('[data-modeld-state]').parentElement.className}));
   await evaluate(() => document.querySelector('.bpx-player-ctrl-web').click());
-  await until(() => evaluate(() => document.querySelector('#modeld-browser').parentElement === document.body), 'normal layout after web fullscreen', 10);
+  await until(() => evaluate(() => !document.querySelector('#bilibili-player.mode-webscreen') && !!document.querySelector('[data-modeld-state]')), 'normal layout after web fullscreen', 10);
   report.afterFullscreen = await evaluate(snapshot);
-  assert.equal(report.afterFullscreen.overlap, 0);
+  assert.equal(report.afterFullscreen.toolbar, false);
   report.passed = true;
 } catch (error) {
   report.error = error.message;
   report.current = await evaluate(snapshot).catch(() => null);
   process.exitCode = 1;
 } finally {
+  await cdp.send('Target.closeTarget', {targetId: target}).catch(() => {});
   fs.writeFileSync(output + '/page-review.json', JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report));
   cdp.close();

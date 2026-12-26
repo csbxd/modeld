@@ -1,53 +1,164 @@
-import fs from'node:fs';import assert from'node:assert/strict';import{setTimeout as sleep}from'node:timers/promises';import{Cdp}from'./cdp.mjs';
-const directory='/home/bxd/.cache/modeld/browser-development';
-const c=await Cdp.profile(directory+'/chrome');
-const targets=(await c.send('Target.getTargets')).targetInfos;
-const page=targets.find(t=>t.url.includes('bilibili.com/video/'));
-const session=await c.attach(page.targetId);
-await c.send('Page.enable',{},session);await c.send('Runtime.enable',{},session);
-const errors=[];c.listeners.add(event=>{if(event.sessionId===session&&event.method==='Runtime.exceptionThrown')errors.push(event.params.exceptionDetails.exception?.description||event.params.exceptionDetails.text);});
-async function evaluate(fn){return c.evaluate(session,'('+fn.toString()+')()');}
-async function until(fn,label,limit=90000){const end=performance.now()+limit;while(performance.now()<end){const value=await fn();if(value)return value;await sleep(250);}throw Error('Timed out: '+label);}
-const snapshot=()=>{const v=document.querySelector('video');const root=document.querySelector('#modeld-browser');let current;
-try{current={time:window.player.getCurrentTime(),duration:window.player.getDuration(),paused:window.player.isPaused()};}catch(error){current={error:error.message};}
-return {ui:root?{state:root.dataset.state,label:root.shadowRoot.querySelector('#state').textContent}:null,video:v?{time:v.currentTime,duration:v.duration,paused:v.paused,width:v.videoWidth,height:v.videoHeight,ready:v.readyState,quality:{totalVideoFrames:v.getVideoPlaybackQuality().totalVideoFrames,droppedVideoFrames:v.getVideoPlaybackQuality().droppedVideoFrames},buffer:Array.from({length:v.buffered.length},(_,i)=>[v.buffered.start(i),v.buffered.end(i)]),error:v.error?.message}:null,player:current};};
-const report={test:'real Bilibili extension playback'};
-try{
- await c.send('Page.bringToFront',{},session);
- const origin=await c.evaluate(session,'performance.timeOrigin');
- await c.send('Page.reload',{},session);
- await until(()=>c.evaluate(session,'performance.timeOrigin!=='+origin+'&&document.readyState==="complete"').catch(()=>false),'new document');
- await until(()=>evaluate(()=>!!document.querySelector('#modeld-browser')&&document.querySelector('video')?.videoWidth>0),'site and extension ready');
- report.original=await evaluate(snapshot);
- console.log('original',report.original.video.width,report.original.video.height);
- await evaluate(()=>document.querySelector('#modeld-browser').shadowRoot.querySelector('#toggle').click());
- await until(async()=>{const s=await evaluate(snapshot);if(s.ui?.state==='off'&&s.ui.label!=='未开启')throw Error(s.ui.label);return s.ui?.state==='on';},'interpolated output');
- report.started=await evaluate(snapshot);console.log('started',report.started);
- const start=report.started.video.time,frames=report.started.video.quality.totalVideoFrames;
- if(report.started.video.paused)await evaluate(()=>window.player.play());
- await sleep(8000);
- report.playing=await evaluate(snapshot);
- report.advance=report.playing.video.time-start;report.decoded_frames=report.playing.video.quality.totalVideoFrames-frames;
- assert(report.advance>6);assert(report.decoded_frames>300);
- await evaluate(()=>window.player.pause());await sleep(300);
- assert((await evaluate(snapshot)).video.paused);
- await evaluate(()=>window.player.seek(120));
- await until(async()=>Math.abs((await evaluate(snapshot)).video.time-120)<0.2&&(await evaluate(snapshot)).video.ready>=3,'native Bilibili seek');
- report.seek=await evaluate(snapshot);
- await evaluate(()=>window.player.play());await sleep(2000);
- assert((await evaluate(snapshot)).video.time>121);
- await evaluate(()=>document.querySelector('#modeld-browser').shadowRoot.querySelector('#toggle').click());
- await until(async()=>{const value=await evaluate(snapshot);return value.ui?.state==='off'&&value.video?.ready>=3;},'original source restored');
- report.restored=await evaluate(snapshot);
- assert(report.restored.video.width>0);
- assert(await evaluate(()=>!window[Symbol.for('org.csbxd.modeld.page')].active()&&!!window.player.__core().player.getSource()));
- // The native player may resume automatic quality selection on restoration.
- report.passed=true;
-}catch(error){report.error=error.message;report.current=await evaluate(snapshot).catch(()=>null);console.error(error.message);}
-finally{
- report.errors=errors.slice(-15);
- const image=await c.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false},session).catch(()=>null);
- if(image)fs.writeFileSync(directory+'/playback.png',Buffer.from(image.data,'base64'));
- fs.writeFileSync(directory+'/browser-report.json',JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report,null,2));c.close();
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {Cdp} from './cdp.mjs';
+
+const [profile, output, bvid = 'BV137sU6pEcr', choices = '60,120', speed = '1', nativeQuality] = process.argv.slice(2);
+if (!profile || !output)
+  throw Error('Usage: verify.mjs CHROME_PROFILE REPORT_DIRECTORY [BVID] [60,120] [PLAYBACK_RATE] [NATIVE_QUALITY_ID]');
+const targetRates = choices.split(',').map(Number), rate = Number(speed);
+assert(targetRates.every(fps => fps === 60 || fps === 120));
+assert(rate > 0 && rate <= 4);
+if (nativeQuality !== undefined) assert(/^\d+$/.test(nativeQuality));
+const cdp = await Cdp.profile(profile);
+const target = (await cdp.send('Target.getTargets')).targetInfos.find(tab => tab.url.includes('/video/' + bvid));
+assert(target, 'Open the test video in the independent extension test profile first');
+const session = await cdp.attach(target.targetId);
+const send = (method, options) => cdp.send(method, options, session);
+const evaluate = fn => cdp.evaluate(session, '(' + fn.toString() + ')()');
+const report = {video: bvid, targets: targetRates, rate, checks: [], errors: []};
+await send('Runtime.enable');
+cdp.listeners.add(message => {
+  if (message.sessionId === session && message.method === 'Runtime.exceptionThrown')
+    report.errors.push(message.params.exceptionDetails.text);
+});
+async function until(check, label, seconds = 60) {
+  const deadline = performance.now() + seconds * 1000;
+  while (performance.now() < deadline) {
+    const result = await check();
+    if (result) return result;
+    await sleep(100);
+  }
+  throw Error('Timed out waiting for ' + label);
 }
-if(!report.passed)process.exitCode=1;
+function snapshot() {
+  const v = document.querySelector('video'), menu = document.querySelector('[data-modeld-state]');
+  const quality = v?.getVideoPlaybackQuality();
+  return {
+    state: menu?.dataset.modeldState, error: menu?.dataset.modeldError,
+    fps: Number(menu?.querySelector('[data-modeld-fps][aria-checked="true"]')?.dataset.modeldFps || 0),
+    options: [...document.querySelectorAll('[data-modeld-fps]')].map(el => el.dataset.modeldFps),
+    externalToolbar: !!document.querySelector('#modeld-browser'),
+    nativeQuality: menu?.querySelector('[data-value].bpx-state-active')?.dataset.value,
+    media: v ? {time: v.currentTime, duration: v.duration, paused: v.paused, ready: v.readyState,
+      width: v.videoWidth, height: v.videoHeight, rate: v.playbackRate, volume: v.volume, muted: v.muted,
+      frames: quality.totalVideoFrames, dropped: quality.droppedVideoFrames, error: v.error?.message,
+      buffered: Array.from({length: v.buffered.length}, (_, i) => [v.buffered.start(i), v.buffered.end(i)])} : null,
+    sameVideo: v === window.__modeldProbe?.video,
+    originalDash: window.player?.__core?.()?.player === window.__modeldProbe?.dash
+  };
+}
+const center = selector => cdp.evaluate(session, '((selector)=>{const e=document.querySelector(selector);' +
+  'if(!e)return;const r=e.getBoundingClientRect();if(r.width&&r.height)return{x:r.x+r.width/2,y:r.y+r.height/2}})(' +
+  JSON.stringify(selector) + ')');
+async function clickMenu(selector) {
+  const surface = await center('.bpx-player-video-wrap');
+  await send('Input.dispatchMouseEvent', {type: 'mouseMoved', ...surface});
+  await sleep(250);
+  const hover = await center('.bpx-player-ctrl-quality-result');
+  assert(hover, 'Quality control must be visible');
+  await send('Input.dispatchMouseEvent', {type: 'mouseMoved', ...hover});
+  const point = await until(() => center(selector), 'visible quality option', 5);
+  const started = performance.now();
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+    await send('Input.dispatchMouseEvent', {type, ...point,
+      ...(type === 'mouseMoved' ? {} : {button: 'left', clickCount: 1})});
+  }
+  return started;
+}
+async function screenshot(name) {
+  const image = await send('Page.captureScreenshot', {format: 'png', captureBeyondViewport: false});
+  fs.writeFileSync(output + '/' + name + '.png', Buffer.from(image.data, 'base64'));
+}
+try {
+  fs.mkdirSync(output, {recursive: true});
+  await send('Page.bringToFront');
+  await until(() => evaluate(() => document.querySelector('[data-modeld-state]')?.dataset.modeldState === 'off'
+    && document.querySelector('video')?.readyState >= 2), 'site and extension ready');
+  await evaluate(() => {
+    const v = document.querySelector('video');
+    window.__modeldProbe = {video: v, dash: window.player.__core().player, controller: new AbortController(), changes: []};
+    for (const type of ['waiting', 'playing', 'pause', 'seeking', 'seeked', 'emptied', 'loadedmetadata']) {
+      v.addEventListener(type, () => window.__modeldProbe.changes.push({
+        event: type, at: Math.round(performance.now()), time: v.currentTime
+      }), {signal: window.__modeldProbe.controller.signal});
+    }
+    v.muted = true;
+    v.volume = 0.37;
+    window.scrollTo(0, 0);
+    window.player.play();
+  });
+  await cdp.evaluate(session, 'document.querySelector("video").playbackRate=' + rate);
+  await sleep(350);
+  report.original = await evaluate(snapshot);
+  assert.deepEqual(report.original.options, ['120', '60']);
+  assert.equal(report.original.externalToolbar, false);
+  assert.equal(report.original.media.paused, false);
+  for (const fps of targetRates) {
+    const check = {fps, before: await evaluate(snapshot)};
+    report.checks.push(check);
+    const started = await clickMenu('[data-modeld-fps="' + fps + '"]');
+    check.active = await until(async () => {
+      const state = await evaluate(snapshot);
+      if (state.error) throw Error(state.error);
+      return state.state === 'on' && state.fps === fps && state.media.ready >= 3 && state;
+    }, fps + ' FPS playback');
+    check.switchMs = Math.round(performance.now() - started);
+    assert(check.active.sameVideo && !check.active.originalDash);
+    assert.equal(check.active.media.rate, rate);
+    assert.equal(check.active.media.muted, true);
+    assert.equal(check.active.media.volume, 0.37);
+    assert.equal(check.active.media.paused, false);
+    assert.equal(check.active.media.width, report.original.media.width);
+    assert.equal(check.active.media.height, report.original.media.height);
+    assert(check.active.media.time >= check.before.media.time - 0.15);
+    await screenshot('menu-' + fps);
+    await sleep(5000);
+    check.playing = await evaluate(snapshot);
+    check.advance = check.playing.media.time - check.active.media.time;
+    check.frames = check.playing.media.frames - check.active.media.frames;
+    check.dropped = check.playing.media.dropped - check.active.media.dropped;
+    assert(check.advance > 4 * rate, 'playback clock fell behind');
+    assert(check.frames >= check.advance * fps * 0.9, 'insufficient frame count');
+  }
+  await evaluate(() => window.player.pause());
+  await sleep(200);
+  const position = await evaluate(() => Math.min(120, document.querySelector('video').duration * 0.55));
+  await cdp.evaluate(session, 'window.player.seek(' + position + ')');
+  report.seek = await until(async () => {
+    const state = await evaluate(snapshot);
+    return Math.abs(state.media.time - position) < 0.2 && state.media.ready >= 3 && state;
+  }, 'native seek');
+  assert.equal(report.seek.media.paused, true);
+  const nativeSelector = nativeQuality === undefined ? '[data-value].bpx-state-active'
+    : '[data-value="' + nativeQuality + '"]';
+  await clickMenu('.bpx-player-ctrl-quality-menu ' + nativeSelector);
+  report.restored = await until(async () => {
+    const state = await evaluate(snapshot);
+    return state.state === 'off' && state.originalDash && state.media.ready >= 3 &&
+      (nativeQuality === undefined || state.nativeQuality === nativeQuality) && state;
+  }, 'original source restored');
+  assert(report.restored.sameVideo);
+  assert.equal(report.restored.media.paused, true);
+  assert.equal(report.restored.media.rate, rate);
+  assert(Math.abs(report.restored.media.time - position) < 0.2);
+  report.passed = true;
+} catch (error) {
+  report.error = error.message;
+  report.current = await evaluate(snapshot).catch(() => null);
+  process.exitCode = 1;
+} finally {
+  report.events = await evaluate(() => {
+    window.__modeldProbe?.controller.abort();
+    const changes = window.__modeldProbe?.changes;
+    delete window.__modeldProbe;
+    return changes;
+  }).catch(() => null);
+  if (!report.passed) await evaluate(() => {
+    document.querySelector('[data-modeld-fps][aria-checked="true"],[data-modeld-fps][aria-busy="true"]')?.click();
+    window.player?.pause();
+  }).catch(() => {});
+  fs.writeFileSync(output + '/browser-report.json', JSON.stringify(report, null, 2) + '\n');
+  console.log(JSON.stringify(report));
+  cdp.close();
+}

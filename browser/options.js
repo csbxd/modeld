@@ -7,6 +7,7 @@ async function load(){
     $('endpoint').value=value.service.endpoint;$('connect').value=value.service.connect_address;
     $('auto').checked=value.preferences.autoEnable;$('buffer').value=value.preferences.bufferSeconds;
     $('back').value=value.preferences.backSeconds;$('cache').value=value.preferences.cacheMiB;
+    $('fps').value=value.preferences.targetFps;
     $('codec').value=value.preferences.videoCodec;
     $('qp').value=value.preferences.qp;
     $('av1-target-bitrate').value=value.preferences.av1TargetBitrateMbps;
@@ -19,7 +20,7 @@ $('settings').addEventListener('submit',async event=>{
   try{
     await send('config.save',{service:{endpoint:$('endpoint').value.trim(),connect_address:$('connect').value.trim(),token:$('token').value.trim()},
       preferences:{
-        autoEnable:$('auto').checked,bufferSeconds:Number($('buffer').value),
+        autoEnable:$('auto').checked,targetFps:Number($('fps').value),bufferSeconds:Number($('buffer').value),
         backSeconds:Number($('back').value),cacheMiB:Number($('cache').value),
         videoCodec:$('codec').value,qp:Number($('qp').value),
         av1TargetBitrateMbps:Number($('av1-target-bitrate').value),
@@ -33,7 +34,8 @@ $('test').addEventListener('click',async()=>{
   try{
     const value=await send('service.test');
     const codecs=value.browser.av1_vbr?.target_bitrate_mbps_range?'H.264 / AV1 VBR':'H.264';
-    result('connection','已连接 modeld '+value.version+' · '+codecs+' · 60 fps');
+    const fps=value.browser.output_fps_options||[value.browser.output_fps];
+    result('connection','已连接 modeld '+value.version+' · '+codecs+' · '+fps.join(' / ')+' FPS');
   }
   catch(error){result('connection',error.message,true);}
 });

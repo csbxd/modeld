@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {Cdp} from './cdp.mjs';
 
-const [profile, output, bvid = 'BV137sU6pEcr'] = process.argv.slice(2);
+const [profile, output, bvid = 'BV1uE411a7UM'] = process.argv.slice(2);
 if (!profile || !output) throw Error('Usage: verify-end.mjs CHROME_PROFILE REPORT_DIRECTORY [BVID]');
 const cdp = await Cdp.profile(profile);
 const target = (await cdp.send('Target.getTargets')).targetInfos.find(tab => tab.url.includes('/video/' + bvid));
@@ -21,35 +21,38 @@ async function until(check, label, seconds = 90) {
   throw Error('Timed out waiting for ' + label);
 }
 function snapshot() {
-  const video = document.querySelector('video'), root = document.querySelector('#modeld-browser');
+  const video = document.querySelector('video'), root = document.querySelector('[data-modeld-state]');
   return {
-    state: root?.dataset.state, label: root?.shadowRoot.querySelector('#state').textContent,
+    state: root?.dataset.modeldState, label: root?.dataset.modeldError,
     time: video?.currentTime, duration: video?.duration, ended: video?.ended, paused: video?.paused,
     ready: video?.readyState, frames: video?.getVideoPlaybackQuality().totalVideoFrames,
     buffer: video ? Array.from({length: video.buffered.length}, (_, i) => [video.buffered.start(i), video.buffered.end(i)]) : []
   };
 }
 function layout() {
-  const root = document.querySelector('#modeld-browser'), video = document.querySelector('video');
-  const rect = element => {
-    const r = element.getBoundingClientRect();
-    return {x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height};
-  };
-  const a = rect(root), b = rect(video);
+  const menu = document.querySelector('.bpx-player-ctrl-quality-menu');
   return {
-    widget: a, video: b, parent: root.parentElement.className,
-    controls: root.hasAttribute('data-controls'), fullscreen: !!document.fullscreenElement,
-    overlap: Math.max(0, Math.min(a.right, b.right) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y))
+    fps: [...menu.querySelectorAll('[data-modeld-fps]')].map(li => li.dataset.modeldFps),
+    inControls: !!menu.closest('.bpx-player-control-bottom-right'),
+    externalToolbar: !!document.querySelector('#modeld-browser'),
+    fullscreen: !!document.fullscreenElement
   };
+}
+function sameMenu(layout) {
+  assert.deepEqual(layout.fps, ['120', '60']);
+  assert.equal(layout.inControls, true);
+  assert.equal(layout.externalToolbar, false);
 }
 try {
   await cdp.send('Page.bringToFront', {}, session);
-  await until(() => evaluate(() => !!document.querySelector('#modeld-browser') && document.querySelector('video')?.readyState >= 2), 'page ready');
+  await until(() => evaluate(() => !!document.querySelector('[data-modeld-state]') && document.querySelector('video')?.readyState >= 2), 'page ready');
   report.original = await evaluate(snapshot);
   assert.equal(report.original.state, 'off');
+  report.autoplay = await evaluate(() => window.player.getAutoplay?.());
+  if (report.autoplay) await evaluate(() => window.player.setAutoplay?.(false));
   await evaluate(() => {window.player.pause(); window.player.seek(document.querySelector('video').duration - 7);});
   await sleep(300);
-  await evaluate(() => document.querySelector('#modeld-browser').shadowRoot.querySelector('#toggle').click());
+  await evaluate(() => document.querySelector('[data-modeld-fps="60"]').click());
   await until(async () => {
     const current = await evaluate(snapshot);
     if (current.state === 'off') throw Error(current.label);
@@ -82,8 +85,7 @@ try {
   assert(report.continued.frames - report.replayed.frames > 180);
   await evaluate(() => window.player.pause());
   report.normal = await evaluate(layout);
-  assert.equal(report.normal.overlap, 0);
-  assert.equal(report.normal.controls, false);
+  sameMenu(report.normal);
   const image = await cdp.send('Page.captureScreenshot', {format: 'png', captureBeyondViewport: false}, session);
   fs.writeFileSync(output + '/normal.png', Buffer.from(image.data, 'base64'));
 
@@ -92,19 +94,21 @@ try {
     expression: "document.querySelector('.bpx-player-container').requestFullscreen()",
     awaitPromise: true, userGesture: true
   }, session);
-  await until(() => evaluate(() => !!document.fullscreenElement && document.querySelector('#modeld-browser').hasAttribute('data-controls')), 'fullscreen controls', 5);
+  await until(() => evaluate(() => !!document.fullscreenElement && !!document.querySelector('[data-modeld-state]')), 'fullscreen controls', 5);
   report.fullscreen = await evaluate(layout);
-  assert.match(report.fullscreen.parent, /bpx-player-control-bottom-right/);
+  sameMenu(report.fullscreen);
   await evaluate(() => document.exitFullscreen());
-  await until(() => evaluate(() => !document.querySelector('#modeld-browser').hasAttribute('data-controls')), 'normal controls', 5);
+  await until(() => evaluate(() => !document.fullscreenElement && !!document.querySelector('[data-modeld-state]')), 'normal controls', 5);
   report.returned = await evaluate(layout);
-  assert.equal(report.returned.overlap, 0);
+  sameMenu(report.returned);
   report.passed = true;
 } catch (error) {
   report.error = error.message;
   report.current = await evaluate(snapshot).catch(() => null);
   process.exitCode = 1;
 } finally {
+  await evaluate(() => document.querySelector('[data-modeld-fps][aria-checked="true"]')?.click()).catch(() => {});
+  if (report.autoplay) await evaluate(() => window.player.setAutoplay?.(true)).catch(() => {});
   fs.writeFileSync(output + '/regression.json', JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report));
   cdp.close();

@@ -1,5 +1,6 @@
 #include "modeld/api.hpp"
 #include <algorithm>
+#include <atomic>
 #include <condition_variable>
 #include <csignal>
 #include <deque>
@@ -67,9 +68,33 @@ std::vector<std::string> sources(const Json &value) {
     }
     return urls;
 }
+// Reuse the media connection across fragments. Control requests (lease, close)
+// stay independent, so a slow body cannot prevent cancellation.
+struct MediaConnection {
+    std::mutex mutex;
+    std::unique_ptr<httplib::Client> client;
+    std::atomic<bool> closed{false};
+    explicit MediaConnection(const ApiClient &api) : client(api.connection()) {
+        client->set_read_timeout(90);
+        client->set_payload_max_length(64ULL << 20);
+        client->set_keep_alive(true);
+    }
+    void close() {
+        closed = true;
+        client->stop();
+    }
+    httplib::Result get(const std::string &path, std::stop_token stop) {
+        std::lock_guard lock(mutex);
+        if (closed || stop.stop_requested())
+            throw Error(499, "Media transfer canceled", "canceled");
+        std::stop_callback cancel(stop, [&] { client->stop(); });
+        return client->Get(path);
+    }
+};
 struct Owned {
     ClientConfig config;
     Manifest manifest;
+    std::shared_ptr<MediaConnection> media;
 };
 struct Host {
     std::mutex output_mutex, sessions_mutex, queue_mutex;
@@ -79,7 +104,9 @@ struct Host {
     bool closing = false;
     std::vector<std::jthread> workers;
     void send(const Json &value) {
-        const auto text = value.dump(-1, ' ', false, Json::error_handler_t::replace);
+        send_text(value.dump(-1, ' ', false, Json::error_handler_t::replace));
+    }
+    void send_text(std::string_view text) {
         if (text.size() > (1U << 20))
             throw Error(500, "Native response is too large");
         const uint32_t size = static_cast<uint32_t>(text.size());
@@ -94,20 +121,28 @@ struct Host {
             throw Error(499, "Browser channel closed", "canceled");
     }
     void binary(int64_t id, const std::string &bytes) {
-        constexpr size_t chunk_size = 192U << 10;
+        // Whole groups of three bytes let the extension join the base64 parts
+        // directly. Only decimal integers and base64 are emitted here.
+        constexpr size_t chunk_size = 384U << 10;
+        static_assert(chunk_size % 3 == 0);
         size_t part = 0;
+        std::string text;
+        text.reserve(4 * (chunk_size / 3) + 160);
         for (size_t offset = 0; offset < bytes.size(); offset += chunk_size, ++part) {
             const auto length = std::min(chunk_size, bytes.size() - offset);
-            std::string encoded(4 * ((length + 2) / 3), '\0');
-            EVP_EncodeBlock(reinterpret_cast<unsigned char *>(encoded.data()),
+            text.clear();
+            text += "{\"id\":" + std::to_string(id) +
+                    ",\"ok\":true,\"part\":" + std::to_string(part) +
+                    ",\"done\":" + (offset + length == bytes.size() ? "true" : "false") +
+                    ",\"bytes\":" + std::to_string(bytes.size()) + ",\"data\":\"";
+            const auto start = text.size();
+            text.resize(start + 4 * ((length + 2) / 3) + 2);
+            EVP_EncodeBlock(reinterpret_cast<unsigned char *>(text.data() + start),
                             reinterpret_cast<const unsigned char *>(bytes.data() + offset),
                             static_cast<int>(length));
-            send({{"id", id},
-                  {"ok", true},
-                  {"part", part},
-                  {"done", offset + length == bytes.size()},
-                  {"bytes", bytes.size()},
-                  {"data", encoded}});
+            text[text.size() - 2] = '"';
+            text.back() = '}';
+            send_text(text);
         }
         if (bytes.empty())
             send({{"id", id},
@@ -117,11 +152,13 @@ struct Host {
                   {"bytes", 0},
                   {"data", ""}});
     }
-    Owned owned(const std::string &id) {
+    Owned owned(const std::string &id, bool remove) {
         std::lock_guard lock(sessions_mutex);
         const auto found = sessions.find(id);
         if (found == sessions.end())
             throw Error(404, "Browser session is closed", "session_closed");
+        if (remove)
+            return std::move(sessions.extract(found).mapped());
         return found->second;
     }
     Json process(const Json &message, std::stop_token stop) {
@@ -173,11 +210,23 @@ struct Host {
                                   {"User-Agent", user_agent}};
             Json body = {{"model", model_id},
                          {"video", {{"urls", sources(message.at("video"))}, {"headers", headers}}}};
+            const auto fps = message.contains("target_fps") ? message.at("target_fps") : Json(60);
+            if (!fps.is_number_integer() || (fps != 60 && fps != 120))
+                throw Error(422, "插帧目标只能为 60 或 120 FPS");
             if (message.contains("audio") && !message["audio"].is_null())
                 body["audio"] = {{"urls", sources(message["audio"])}, {"headers", headers}};
+            Json capabilities;
+            if (video_codec == "av1" || message.contains("target_fps"))
+                capabilities = api.request("GET", "/api/v2/browser/capabilities", nullptr, stop);
+            if (message.contains("target_fps")) {
+                const auto rates = capabilities.value("output_fps_options", Json::array());
+                if (rates.is_array() && std::find(rates.begin(), rates.end(), fps) != rates.end())
+                    body["target_fps"] = fps;
+                else if (fps == 120)
+                    throw Error(422, "远端 modeld 不支持 120 FPS，请升级至 2.2 或更高版本。",
+                                "unsupported_media");
+            }
             if (video_codec == "av1") {
-                const auto capabilities =
-                    api.request("GET", "/api/v2/browser/capabilities", nullptr, stop);
                 const auto vbr = capabilities.value("av1_vbr", Json());
                 if (!vbr.is_object())
                     throw Error(422, "远端 modeld 未提供 AV1 VBR，请升级服务端或选择 H.264。",
@@ -199,33 +248,35 @@ struct Host {
             normal.erase("mime_type");
             normal.erase("av1_vbr");
             const auto info = SessionInfo::parse(normal);
+            if (info.manifest.media.at("output_fps") != fps) {
+                api.request("DELETE", std::string(api_prefix) + "/sessions/" + info.id);
+                throw Error(502, "远端返回的帧率和选择的档位不一致");
+            }
             {
                 std::lock_guard lock(sessions_mutex);
-                sessions.emplace(info.id, Owned{c, info.manifest});
+                sessions.emplace(info.id,
+                                 Owned{c, info.manifest, std::make_shared<MediaConnection>(api)});
             }
             return created;
         }
         const auto session = message.at("session").get<std::string>();
-        auto current = owned(session);
+        // Release local ownership before DELETE. If a server is offline the
+        // remote lease expires, and the host need not retry on every exit.
+        auto current = owned(session, action == "close");
         ApiClient api(current.config);
         const auto base = std::string(api_prefix) + "/sessions/" + session;
         if (action == "lease")
             return api.request("PUT", base + "/lease", {{"paused", message.at("paused")}}, stop);
         if (action == "close") {
+            current.media->close();
             api.request("DELETE", base, nullptr, stop);
-            std::lock_guard lock(sessions_mutex);
-            sessions.erase(session);
             return nullptr;
         }
         if (action == "init" || action == "segment") {
             const auto path = action == "init"
                                   ? current.manifest.init
                                   : current.manifest.segment(message.at("index").get<int64_t>());
-            auto client = api.connection();
-            client->set_read_timeout(90);
-            client->set_payload_max_length(64ULL << 20);
-            std::stop_callback cancel(stop, [&] { client->stop(); });
-            auto response = client->Get(path);
+            auto response = current.media->get(path, stop);
             if (!response)
                 throw Error(503, "Media connection failed", "transfer_failed");
             if (response->status != 200) {

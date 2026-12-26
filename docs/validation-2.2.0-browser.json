@@ -1,0 +1,441 @@
+{
+  "version": "2.2.0",
+  "stage": "Pre-release candidate RC2b",
+  "date": "2026-12-26",
+  "setup": {
+    "browser": "Chrome 159.0.8154.58 arm64, isolated Xvfb display and guest profile",
+    "server": "s8030 via NetBird, release build, RC2b test service",
+    "extension": "Unpacked MV3 development build and local native host",
+    "video": "Publicly playable 640x360 native quality 16, original audio, no paid or trial source",
+    "av1": {
+      "targetMbps": 12,
+      "maxMbps": 18
+    },
+    "measurement": "Functional switch checks. totalVideoFrames includes dropped frames. Xvfb counters do not measure physical display cadence or establish 1080p throughput. Select-to-ready includes source access, rendering and transport. Emptied-to-playing covers only the browser media element handoff.",
+    "browserUnitTests": {
+      "passed": 60,
+      "failed": 0
+    },
+    "loadedScriptSha256": {
+      "browser/content.js": "f150fa12291dfd2405ec0beab08883184d72e8939f684571aa64532940badd58",
+      "browser/page.js": "e87e827136b3b2e600658c288f3d7c77c5ccf991f1770e6c2bb2e31b6a9ede75",
+      "browser/background.js": "010973a1d13c3e170c458b0dc1d8f3a8294cb88bd67a90fc9fd43b95f229d5f2",
+      "browser/quality.js": "095fc22516a854bdf79d2e9f0ee95248fb511cac15146e15959c95cdef23c715"
+    },
+    "reviewScope": "Live playback cases use the release candidate test service. Legacy migration, source permission and compatibility checks used their own specified earlier builds.",
+    "correction": "Current checks use millisecond-quantized timestamp alignment. Before the dual-session handoff fix, the old 60 FPS buffer ran dry during one switch to 120 FPS and produced a 5132 ms waiting-to-playing gap."
+  },
+  "source": {
+    "bvid": "BV1uE411a7UM",
+    "rate": "30/1",
+    "timeBase": "1/16000",
+    "initialPtsMilliseconds": [
+      0,
+      33,
+      67,
+      100,
+      133,
+      167,
+      200,
+      233,
+      267,
+      300
+    ],
+    "priorTimestampVerification": {
+      "targetFps": 60,
+      "outputFramesInspected": 360,
+      "modelInferences": 180
+    }
+  },
+  "menu": [
+    {
+      "bvid": "BV1uE411a7UM",
+      "passed": true,
+      "rate": 1,
+      "original": {
+        "resolution": [
+          640,
+          360
+        ],
+        "nativeQuality": "16",
+        "paused": false,
+        "options": [
+          "120",
+          "60"
+        ]
+      },
+      "waitingToPlayingMs": [
+        10,
+        150
+      ],
+      "switches": [
+        {
+          "targetFps": 60,
+          "selectToReadyMs": 2529,
+          "emptiedToPlayingMs": 35,
+          "mediaTimeBefore": 1.007,
+          "mediaTimeAfter": 4.042,
+          "mediaSecondsAdvanced": 5.3,
+          "totalFramesDelta": 318,
+          "droppedFramesDelta": 1,
+          "rate": 1,
+          "volume": 0.37,
+          "muted": true,
+          "sameVideo": true
+        },
+        {
+          "targetFps": 120,
+          "selectToReadyMs": 3165,
+          "emptiedToPlayingMs": 183,
+          "mediaTimeBefore": 9.345,
+          "mediaTimeAfter": 12.571,
+          "mediaSecondsAdvanced": 5.193,
+          "totalFramesDelta": 628,
+          "droppedFramesDelta": 1,
+          "rate": 1,
+          "volume": 0.37,
+          "muted": true,
+          "sameVideo": true
+        }
+      ],
+      "seek": {
+        "time": 120,
+        "paused": true
+      },
+      "restored": {
+        "nativeQuality": "0",
+        "time": 120,
+        "paused": true,
+        "rate": 1,
+        "volume": 0.37,
+        "muted": true,
+        "sameVideo": true,
+        "originalDash": true
+      }
+    },
+    {
+      "bvid": "BV1uE411a7UM",
+      "passed": true,
+      "rate": 2,
+      "original": {
+        "resolution": [
+          640,
+          360
+        ],
+        "nativeQuality": "16",
+        "paused": false,
+        "options": [
+          "120",
+          "60"
+        ]
+      },
+      "waitingToPlayingMs": [
+        23
+      ],
+      "switches": [
+        {
+          "targetFps": 60,
+          "selectToReadyMs": 6199,
+          "emptiedToPlayingMs": 52,
+          "mediaTimeBefore": 120.611,
+          "mediaTimeAfter": 134.061,
+          "mediaSecondsAdvanced": 10.384,
+          "totalFramesDelta": 625,
+          "droppedFramesDelta": 313,
+          "rate": 2,
+          "volume": 0.37,
+          "muted": true,
+          "sameVideo": true
+        }
+      ],
+      "seek": {
+        "time": 120,
+        "paused": true
+      },
+      "restored": {
+        "nativeQuality": "0",
+        "time": 120,
+        "paused": true,
+        "rate": 2,
+        "volume": 0.37,
+        "muted": true,
+        "sameVideo": true,
+        "originalDash": true
+      }
+    }
+  ],
+  "migration": {
+    "priorVersion": "2.1.7",
+    "priorInterpolation": "AV1, 60 FPS, paused",
+    "method": "Updated unpacked extension under the same ID with no page reload. Chrome retained the old content script timer and ResizeObserver.",
+    "sameDocument": true,
+    "sameVideo": true,
+    "originalDashRestored": true,
+    "legacyBridgeActive": false,
+    "beforeMargin": "34.7969px",
+    "afterMargin": "0px",
+    "verifiedSamplesAfterMenuAppeared": 38,
+    "time": 30,
+    "rate": 1.25,
+    "volume": 0.37,
+    "paused": true,
+    "screenModes": [
+      {
+        "mode": 0,
+        "legacyHeight": 0,
+        "computedMargin": "0px",
+        "options": 2
+      },
+      {
+        "mode": 2,
+        "legacyHeight": 0,
+        "computedMargin": "0px",
+        "options": 2
+      },
+      {
+        "mode": 0,
+        "legacyHeight": 0,
+        "computedMargin": "0px",
+        "options": 2
+      }
+    ],
+    "cancellation": "Canceled a pending 120 FPS request while native DASH was paused. The source, 30-second position, 1.25x rate and 0.37 volume stayed unchanged."
+  },
+  "delay": {
+    "bvid": "BV1uE411a7UM",
+    "passed": true,
+    "mode": "Hold the first 120 FPS segment response for 9 s in a disposable profile native transport wrapper",
+    "forwardSeconds": 4,
+    "backSeconds": 0,
+    "withheldMs": 9001,
+    "oldSegmentsDeliveredDuringDelay": [
+      25,
+      26,
+      27,
+      28
+    ],
+    "stagingMs": 15766,
+    "mediaAdvanceWhileStaging": 15.402,
+    "visibleBufferAtStart": 4.884,
+    "visibleBufferAdded": 14,
+    "minimumVisibleBuffer": 2.42,
+    "waitsBeforeCut": 0,
+    "sourceSwapMs": 198,
+    "fps": 120,
+    "mediaAdvanceAfter": 3.04,
+    "framesAfter": 368,
+    "loginPopup": false,
+    "droppedAfter": 1,
+    "restoredDash": true,
+    "sameVideo": true
+  },
+  "failure": {
+    "bvid": "BV1uE411a7UM",
+    "passed": true,
+    "mode": "Fail the first 120 FPS segment response in a disposable profile native transport wrapper",
+    "forwardSeconds": 4,
+    "backSeconds": 0,
+    "previousSourceRemainedAttached": true,
+    "stagingMs": 2558,
+    "mediaAdvanceWhileStaging": 2.558,
+    "visibleBufferAtStart": 4.882,
+    "visibleBufferAdded": 2,
+    "minimumVisibleBuffer": 4.323,
+    "waitsBeforeCut": 0,
+    "sourceSwapMs": 0,
+    "fps": 60,
+    "mediaAdvanceAfter": 2.991,
+    "framesAfter": 180,
+    "loginPopup": false,
+    "droppedAfter": 0,
+    "restoredDash": true,
+    "sameVideo": true
+  },
+  "endOfStream": {
+    "bvid": "BV1uE411a7UM",
+    "passed": true,
+    "endedAt": 814.694897,
+    "stableAfterThreeSeconds": true,
+    "backwardSeekTarget": 20,
+    "replayFrom": 21.077997,
+    "replayTo": 25.082688,
+    "additionalFrames": 240,
+    "normal": {
+      "fps": [
+        "120",
+        "60"
+      ],
+      "inControls": true,
+      "externalToolbar": false,
+      "fullscreen": false
+    },
+    "fullscreen": {
+      "fps": [
+        "120",
+        "60"
+      ],
+      "inControls": true,
+      "externalToolbar": false,
+      "fullscreen": true
+    },
+    "returned": {
+      "fps": [
+        "120",
+        "60"
+      ],
+      "inControls": true,
+      "externalToolbar": false,
+      "fullscreen": false
+    }
+  },
+  "pausedH264": {
+    "bvid": "BV1sE421P713",
+    "qp": 18,
+    "samples": [
+      {
+        "phase": "off",
+        "time": 2,
+        "paused": true,
+        "duration": 10.033,
+        "ready": 4,
+        "width": 640,
+        "height": 360
+      },
+      {
+        "phase": "on",
+        "fps": "120",
+        "time": 2,
+        "paused": true,
+        "duration": 10.033,
+        "ready": 4,
+        "width": 640,
+        "height": 360
+      },
+      {
+        "phase": "on",
+        "fps": "60",
+        "time": 2,
+        "paused": true,
+        "duration": 10.033,
+        "ready": 4,
+        "width": 640,
+        "height": 360
+      },
+      {
+        "phase": "off",
+        "time": 2,
+        "paused": true,
+        "duration": 10.033,
+        "ready": 4,
+        "width": 640,
+        "height": 360
+      }
+    ]
+  },
+  "layout": {
+    "bvid": "BV137sU6pEcr",
+    "passed": true,
+    "initialComments": 0,
+    "loadedComments": 2,
+    "sameCommentComponent": true,
+    "regions": [
+      {
+        "selector": "#viewbox_report",
+        "sameNode": true
+      },
+      {
+        "selector": "#arc_toolbar_report",
+        "sameNode": true
+      },
+      {
+        "selector": ".up-info-container",
+        "sameNode": true
+      },
+      {
+        "selector": ".right-container",
+        "sameNode": true
+      },
+      {
+        "selector": "#commentapp",
+        "sameNode": true
+      }
+    ],
+    "siblingOrderPreserved": true,
+    "mutationsOutsidePlayer": [
+      0,
+      0
+    ],
+    "webFullscreen": {
+      "mode": 2,
+      "parent": "bpx-player-ctrl-quality-menu-wrap"
+    },
+    "externalToolbarAfterWebFullscreen": false,
+    "errors": 0,
+    "consoleErrors": 0,
+    "note": "DOM, volume, rate and native source restoration checks only."
+  },
+  "keyboard": {
+    "key": "Alt+Shift+I",
+    "stages": [
+      "off",
+      "opening",
+      "off",
+      "on",
+      "off"
+    ],
+    "time": 2,
+    "volume": 0.37,
+    "paused": true
+  },
+  "extremeSwitch": [
+    {
+      "bvid": "BV1uE411a7UM",
+      "requested": "60 FPS at 2x to 120 FPS at 2x",
+      "forwardSeconds": 4,
+      "withheldMs": 9001,
+      "initialAheadSeconds": 3.773,
+      "oldSegmentsDuringDelay": 10,
+      "waitingEventsDuringPreparation": 4,
+      "outcome": "previous quality retained",
+      "activeFps": 60,
+      "notice": "当前进度变化太快，请暂停片刻再选择插帧",
+      "positionSeconds": 83.839,
+      "restoredOriginal": true,
+      "note": "The requested 120 FPS stream could not catch up with the moving playhead. The original 60 FPS selection was retained."
+    },
+    {
+      "bvid": "BV1uE411a7UM",
+      "requested": "60 FPS at 2x to 120 FPS at 2x",
+      "forwardSeconds": 12,
+      "withheldMs": 9001,
+      "initialAheadSeconds": 11.784,
+      "oldSegmentsDuringDelay": 7,
+      "waitingEventsDuringPreparation": 0,
+      "outcome": "switched",
+      "activeFps": 120,
+      "positionSeconds": 73.051,
+      "restoredOriginal": true,
+      "sourceSwapMs": 237,
+      "mediaSecondsAfter": 5.801,
+      "totalFramesAfter": 706,
+      "droppedFramesAfter": 528,
+      "note": "Started with the original buffer filled. The earlier attempt was interrupted by a site sign-in prompt and was repeated after dismissing it."
+    }
+  ],
+  "playlist": {
+    "bvid": "BV137sU6pEcr",
+    "observed": "The site advanced to the next episode and the extension returned to off. The stationary end-state assertion was therefore checked separately with the standalone clip."
+  },
+  "compatibility": {
+    "server": "2.1.7",
+    "requestedFps": 120,
+    "explicitUpgradeNotice": true,
+    "sameVideo": true,
+    "sameDash": true,
+    "pausedBeforeAndAfter": true
+  },
+  "sourceAvailability": {
+    "bvid": "BV1no4y1b7xM",
+    "trial": "Native 30 second preview offered quality 80 (1920x1080, 29.412 in the DASH manifest), while 116 remained marked as a paid option. The extension was not used on the preview."
+  }
+}

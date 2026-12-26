@@ -27,3 +27,9 @@ target_link_libraries(rife-faults PRIVATE rife-under-test)
 target_link_options(rife-faults PRIVATE
     "LINKER:--wrap=cudaEventRecord" "LINKER:--wrap=cudaEventSynchronize"
     "LINKER:--wrap=cudaStreamSynchronize")
+
+add_executable(rife-workspace EXCLUDE_FROM_ALL workspace.cpp)
+target_link_libraries(rife-workspace PRIVATE rife-under-test)
+target_link_options(rife-workspace PRIVATE
+    "LINKER:--wrap=cuMemCreate" "LINKER:--wrap=cuMemMap" "LINKER:--wrap=cuMemSetAccess"
+    "LINKER:--wrap=cuMemUnmap" "LINKER:--wrap=cuDeviceGetAttribute")

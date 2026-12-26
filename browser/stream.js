@@ -30,7 +30,6 @@
   let player, staging, detector, dismissed, lastMovie, disabled = false, epoch = 0;
   let error = '';
   const menu = youtube ? globalThis.modeldQualityMenu(select, restore) : null;
-  const indicator = youtube ? null : globalThis.modeldIndicator?.();
   function state(inspect = false) {
     const next = staging || player, v = player?.video, clock = next?.clock;
     const stats = v?.getVideoPlaybackQuality();
@@ -58,11 +57,6 @@
   function render() {
     const view = state();
     menu?.update(view);
-    if (indicator && !disabled) {
-      const owner = staging || player;
-      const keep = (error || dismissed) && lastMovie?.v?.isConnected && lastMovie.src === lastMovie.v.currentSrc;
-      indicator.update(owner?.clock || (keep ? lastMovie.v : null),view);
-    }
     if (player?.active && player.shown !== view.visibleFps) {
       const current = player;
       current.shown = view.visibleFps;
@@ -85,9 +79,6 @@
       this.active = true;
       this.generation = 0;
       this.keys = [];
-      for (const event of ['play','pause']) clock.addEventListener(event,() => {
-        if (player === this || staging === this) render();
-      }, {signal:this.controller.signal});
       clock.addEventListener('seeking', () => {
         this.generation++;
         this.planned = this.partEnd = undefined;
@@ -418,7 +409,6 @@
     events.abort();
     detector?.stop();
     stop();
-    indicator?.destroy?.();
     menu?.destroy?.();
     if (chrome.runtime?.id) chrome.runtime.onMessage.removeListener(receive);
     delete globalThis.__modeldWindows;

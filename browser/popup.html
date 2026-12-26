@@ -50,15 +50,15 @@
           </label>
           <p id="sites-help" class="help">通用插帧需所有网站权限。授权后刷新视频页，扩展会将可读取的视频分片发送到你配置的服务。</p>
         </section>
-        <div id="live" hidden>
+        <div id="live" role="group" aria-label="当前视频" hidden>
           <p id="metrics" hidden></p>
           <div id="statistics" role="group" aria-label="插帧播放数据" hidden>
             <div title="近 2 秒浏览器向合成器提交画面的速率。屏幕刷新率由显示设置决定。">
               <span>近 2 秒提交</span>
               <strong id="presented"></strong>
             </div>
-            <div><span>前向缓冲</span><strong id="ahead"></strong></div>
-            <div><span>掉帧 / 总帧</span><strong id="dropped"></strong></div>
+            <div title="当前播放位置之后可连续播放的插帧视频时长"><span>已缓冲</span><strong id="ahead"></strong></div>
+            <div title="当前插帧画面的掉帧数 / 总帧数"><span id="drop-label">掉帧 / 总帧</span><strong id="dropped"></strong></div>
           </div>
         </div>
         <section aria-labelledby="playback-title">

@@ -192,10 +192,11 @@ test('SPA navigation, advertising, live video and protected streams leave native
   assert.equal(f.list.listeners.size,0);
 });
 
-test('errors are plain text and stale extension worlds cannot start another interpolation', () => {
+test('YouTube errors stay in the menu and popup, and stale extension worlds cannot restart playback', () => {
   const {context, list, player, actions, ui, update} = fixture();
   update('off',0,'<b>failed</b>');
-  assert.equal(player.querySelector('.modeld-notice').textContent,'<b>failed</b>');
+  assert.equal(player.querySelector('.modeld-notice'), null);
+  assert.equal(list.children[0].title,'<b>failed</b>');
   update('off',0);
   assert.equal(player.querySelector('.modeld-notice'),null);
   delete context.chrome.runtime.id;

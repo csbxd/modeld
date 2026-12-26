@@ -1,0 +1,199 @@
+{
+  "version": "2.3.3",
+  "date": "2026-12-26",
+  "playback": {
+    "version": "2.3.3",
+    "browser": "Chrome/159.0.8154.58",
+    "scope": "Disposable Chrome profile in Xvfb. Browser JS, CSS, HTML and isolated-world registration use the candidate source files. Web grants pre-authorized only within the fixture manifest. No user browser, no remote GPU, no external network. Test video is generated at 30 fps. A local native messaging stub delivers four-second synthetic video-only fragments at 60 fps.",
+    "site": "Chrome test fixture on watch.example.org. Its requests were fulfilled locally, including Range reads for the generated MP4. No external host was needed.",
+    "candidate_js_sha256": {
+      "fragments.js": "59b9bded1fc723fb128c05ab3c637c549582088fbc70520ebdbd85c300630355",
+      "capture.js": "cb90b118ca8ea69942936ad101df87877abc24a21d1b6d30aeebfd277b7c709c",
+      "direct.js": "836075efa619ca958b5dc00eac5c89eef810358325bf70a1ec89e0ff7a03ce8c",
+      "universal.js": "fbf3511f01cdba7ee0984c09d0d5b82e9b67581f5cd958a6f4a6159b2549ea06",
+      "surface.js": "7ec2640e06087fab0cec150487ae2c0cab0a747290f45c9019c8d87ce9475a87",
+      "stream.js": "74c2aaf3d317e016866dd58bb30cc0ec4cf57211a61cee13f78f748b73d8d928",
+      "background.js": "7d34e8f1b8f332b62357926a96a481c4ade6962c5e3cdd7d848af58ac8cb349b",
+      "sites.js": "4be81fe3f413f81f0536fd8022ba90497b19218c395f098c1a8b21ef80e622fd"
+    },
+    "dynamic_registration": {
+      "MAIN": [
+        "fragments.js",
+        "capture.js"
+      ],
+      "ISOLATED": [
+        "direct.js",
+        "universal.js",
+        "surface.js",
+        "stream.js"
+      ]
+    },
+    "previous_release": {
+      "version": "2.3.2",
+      "inserted_indicator": true,
+      "scripts": [
+        "fragments.js",
+        "capture.js",
+        "direct.js",
+        "universal.js",
+        "surface.js",
+        "indicator.js",
+        "stream.js"
+      ]
+    },
+    "new_release": {
+      "raf_samples": 524,
+      "indicator_observations": 0,
+      "extra_dom_nodes": [],
+      "mutation_insertions": [
+        "SPAN[output]",
+        "SPAN[output]",
+        "SPAN[output]"
+      ],
+      "simultaneous_picture_count_max": 1,
+      "native_pause_resume_buttons": true,
+      "native_scrubber_s": {
+        "from": 3.9537,
+        "to": 21.5873
+      },
+      "original_controls_and_pointer_target_preserved": true,
+      "output_width": 800,
+      "output_height": 450
+    },
+    "toolbar_badge": {
+      "opening": "…",
+      "playing": "60",
+      "seeking": "…",
+      "waiting": "…",
+      "synchronized": "60",
+      "native-video-fullscreen": "…",
+      "interpolation-off": "",
+      "backend-failed": "",
+      "retry": "60"
+    },
+    "checks": [
+      "universal-only-grant",
+      "registered-actual-scripts",
+      "candidate-scripts-match-source",
+      "opening",
+      "playing",
+      "hover",
+      "submissions",
+      "native-pause",
+      "native-resume",
+      "paused",
+      "native-scrubber-drag",
+      "seeking",
+      "waiting",
+      "synchronized",
+      "scrolled",
+      "container-fullscreen",
+      "native-video-fullscreen",
+      "fullscreen-return",
+      "interpolation-off",
+      "backend-failed",
+      "retry",
+      "hover-after-retry",
+      "teardown-clean"
+    ],
+    "checks_passed": 23,
+    "errors": [],
+    "passed": true
+  },
+  "popup": {
+    "version": "2.3.3",
+    "date": "2026-12-26",
+    "scope": "Chrome 159 toolbar action popup in four disposable profiles on separate Xvfb displays. A local unmodified popup receives controlled tab.status messages in an unpacked extension. A loopback test service and locally fulfilled HTML isolate the exercise from production hosts, video processing and user state. No GPU throughput measurements.",
+    "popup": {
+      "popup.html": "dc6c0952a66615581572cc2fddb7f759dc84a843bc6893692b82fad8871684df",
+      "popup.css": "f9a8a496dc1e0c0f87b3d8a63c925937073b8231588a6d4cd0b5fd05f1000332",
+      "popup.js": "14ee39c92793bc0b110c74d578ab1a9404a53b526bb08e9f91653ab063235f8a"
+    },
+    "expected_headers": {
+      "active": "插帧生效 · 59.94 → 119.88 FPS",
+      "native": "原画质 · 插帧未开启",
+      "waiting": "等待可插帧的主视频",
+      "opening": "原画质 · 准备插帧",
+      "fallback": "原画质 · 插帧缓冲中",
+      "changing": "插帧生效 · 29.97 → 59.94 FPS",
+      "paused": "插帧已暂停 · 59.94 → 119.88 FPS",
+      "unavailable": "原画质 · 插帧未生效"
+    },
+    "cases": [
+      {
+        "profile": "normal",
+        "browser": "Chrome/159.0.8154.58",
+        "width": 420,
+        "height": 598,
+        "font": "13px",
+        "keyboard": 17,
+        "states": 8,
+        "themes": 2,
+        "no_clipped_titles": true,
+        "website_switches_hit_on_open": true,
+        "first_load_scroll": 0,
+        "configured_and_unconfigured": true,
+        "activeStatsBeforeSwitches": true,
+        "activeStatsVisibleOnOpen": true,
+        "statsReachableByScrolling": true
+      },
+      {
+        "profile": "compact",
+        "browser": "Chrome/159.0.8154.58",
+        "width": 420,
+        "height": 422,
+        "font": "13px",
+        "keyboard": 17,
+        "states": 8,
+        "themes": 2,
+        "no_clipped_titles": true,
+        "website_switches_hit_on_open": true,
+        "first_load_scroll": 0,
+        "configured_and_unconfigured": true,
+        "activeStatsBeforeSwitches": false,
+        "activeStatsVisibleOnOpen": true,
+        "statsReachableByScrolling": true
+      },
+      {
+        "profile": "large",
+        "browser": "Chrome/159.0.8154.58",
+        "width": 420,
+        "height": 310,
+        "font": "20px",
+        "keyboard": 17,
+        "states": 8,
+        "themes": 2,
+        "no_clipped_titles": true,
+        "website_switches_hit_on_open": true,
+        "first_load_scroll": 0,
+        "configured_and_unconfigured": true,
+        "activeStatsBeforeSwitches": false,
+        "activeStatsVisibleOnOpen": false,
+        "statsReachableByScrolling": true
+      },
+      {
+        "profile": "enlarged",
+        "browser": "Chrome/159.0.8154.58",
+        "width": 420,
+        "height": 598,
+        "font": "20px",
+        "keyboard": 17,
+        "states": 8,
+        "themes": 2,
+        "no_clipped_titles": true,
+        "website_switches_hit_on_open": true,
+        "first_load_scroll": 0,
+        "configured_and_unconfigured": true,
+        "activeStatsBeforeSwitches": true,
+        "activeStatsVisibleOnOpen": true,
+        "statsReachableByScrolling": true
+      }
+    ],
+    "states_checked": 32,
+    "themes_checked": 64,
+    "keyboard_targets_checked": 68,
+    "drop_rate_checks": 12,
+    "caveat": "The 310 px popup keeps the two switches visible. Its YouTube explanatory subline and detailed statistics are reached by scrolling.",
+    "passed": true
+  }
+}

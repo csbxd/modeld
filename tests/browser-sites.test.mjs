@@ -80,9 +80,22 @@ test('generic discovery excludes dedicated players and local names, and both int
   assert.equal(scripts.size,4);
   assert(scripts.get('modeld-universal').excludeMatches.includes('*://*.youtube.com/*'));
   assert.equal(scripts.get('modeld-universal').world,'ISOLATED');
+  assert.deepEqual(scripts.get('modeld-universal').js,['direct.js','universal.js','surface.js','stream.js']);
   assert(scripts.get('modeld-universal-capture').allFrames);
   assert(await allowedSite({...sender,url:'https://watch.example.org/videos/32'}));
   await syncSites({key:'youtube',value:false});
   assert.equal(await allowedSite(sender),false);
+  assert.equal(scripts.size,2);
+});
+
+test('upgrading a registered generic player drops the old floating indicator and preserves the site grant',async t=>{
+  const {granted,scripts,local}=fixture(t);
+  for(const origin of universalOrigins) granted.add(origin);
+  local.sites = {universal:true};
+  scripts.set('modeld-universal',{id:'modeld-universal',js:['direct.js','universal.js','surface.js','indicator.js','stream.js']});
+  await syncSites();
+  assert.equal(local.sites.universal,true);
+  assert.deepEqual(scripts.get('modeld-universal').js,['direct.js','universal.js','surface.js','stream.js']);
+  assert.deepEqual(scripts.get('modeld-universal-capture').js,['fragments.js','capture.js']);
   assert.equal(scripts.size,2);
 });

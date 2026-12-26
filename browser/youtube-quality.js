@@ -8,8 +8,7 @@
     '#movie_player .ytp-settings-menu[data-modeld-sized], #movie_player .ytp-settings-menu[data-modeld-sized] .ytp-quality-menu { height: var(--modeld-height) !important }',
     '#movie_player .ytp-quality-menu [data-modeld-fps]:focus-visible { outline: 2px solid currentColor; outline-offset: -2px }',
     '#movie_player .ytp-menuitem-content[data-modeld-label] > * { display: none !important }',
-    '#movie_player .ytp-menuitem-content[data-modeld-label]::before { content: attr(data-modeld-label); white-space: nowrap }',
-    '#movie_player .modeld-notice { position:absolute; bottom:76px; left:16px; z-index:100; max-width:calc(100% - 32px); padding:8px 12px; box-sizing:border-box; border-radius:8px; background:rgba(0,0,0,.8); color:white; font:14px/1.5 system-ui,sans-serif; pointer-events:none; overflow-wrap:anywhere }'
+    '#movie_player .ytp-menuitem-content[data-modeld-label]::before { content: attr(data-modeld-label); white-space: nowrap }'
   ].join('\n');
 
   function option(fps) {
@@ -63,13 +62,11 @@
 
   globalThis.modeldQualityMenu = (choose, restore) => {
     const options = [option(120), option(60)];
-    const style = document.createElement('style'), notice = document.createElement('div');
+    const style = document.createElement('style');
     style.className = 'modeld-youtube-style';
     style.textContent = styles;
-    notice.className = 'modeld-notice';
-    notice.setAttribute('role', 'status');
     let state = {phase: 'off', fps: 0, error: ''};
-    let player, settings, list, timer, qualityTitle, destroyed = false;
+    let player, settings, list, qualityTitle, destroyed = false;
 
     function activate(event) {
       if (invalidated() || !supportedPage()) return;
@@ -157,8 +154,6 @@
         fit(player, settings, null);
         for (const value of settings.querySelectorAll('[data-modeld-label]')) delete value.dataset.modeldLabel;
       }
-      clearTimeout(timer);
-      notice.remove();
       style.remove();
       player = settings = null;
     }
@@ -215,15 +210,6 @@
       mount, destroy,
       update(value) {
         if (destroyed) return;
-        if (value.error !== state.error) {
-          clearTimeout(timer);
-          notice.remove();
-          if (value.error && player) {
-            notice.textContent = value.error;
-            player.append(notice);
-            timer = setTimeout(() => notice.remove(), 6000);
-          }
-        }
         state = value;
         render();
       }

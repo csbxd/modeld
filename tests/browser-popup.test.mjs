@@ -354,7 +354,7 @@ test('an unconfigured host keeps site switches in view and provides a direct ser
   assert.equal(ids.token.value,'');
 });
 
-test('the universal switch is the first setting in the popup, before metrics and playback', async t => {
+test('the universal switch remains the first setting even when playback figures are visible', async t => {
   const {ids} = await popup(t);
   assert.equal(html.match(/<input[^>]+id="([^"]+)"/)?.[1], 'universal');
   assert(html.indexOf('id="universal"') < html.indexOf('id="youtube"'));
@@ -379,6 +379,8 @@ test('generic playback distinguishes output cadence, recent browser submissions 
   assert.equal(ids.presented.textContent,'117.7 帧/秒');
   assert.equal(ids.ahead.textContent,'7.5 秒');
   assert.equal(ids.dropped.textContent,'18 / 2741');
+  assert.equal(ids['drop-label'].textContent,'掉帧 0.66%');
+  assert.equal(ids.live['data-state'],'active');
   assert.equal(ids.toggle.textContent,'关闭插帧');
   edit('buffer',45);
   state.playback={...visible,paused:true};
@@ -390,9 +392,22 @@ test('generic playback distinguishes output cadence, recent browser submissions 
   t.mock.timers.tick(1000);await flush();
   assert.equal(ids.presented.textContent,'采样中');
   assert.equal(ids.dropped.textContent,'—');
+  assert.equal(ids['drop-label'].textContent,'掉帧 / 总帧');
   state.playback={...visible,presentedFps:0};
   t.mock.timers.tick(1000);await flush();
   assert.equal(ids.presented.textContent,'0 帧/秒');
+});
+
+test('tiny nonzero drops remain visible and an empty pending session shows no invented metrics',async t=>{
+  const {ids,state}=await popup(t,{url:watch,sites:granted,playback:{...visible,dropped:1,frames:120000}});
+  assert.equal(ids['drop-label'].textContent,'掉帧 <0.01%');
+  state.playback={active:true,effective:false,phase:'opening',ahead:0,frames:0};
+  t.mock.timers.tick(1000);await flush();
+  assert.equal(ids.status.className,'waiting');
+  assert(ids.statistics.hidden && ids.live.hidden);
+  state.playback={...visible,dropped:0};
+  t.mock.timers.tick(1000);await flush();
+  assert.equal(ids['drop-label'].textContent,'掉帧 0%');
 });
 
 test('a live session and a requested FPS never indicate success while the native picture is showing', async t => {

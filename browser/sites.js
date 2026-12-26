@@ -20,7 +20,7 @@ const definitions = {
   },
   universal: {
     origins:universalOrigins,
-    files:['direct.js','universal.js','surface.js','indicator.js','stream.js'],
+    files:['direct.js','universal.js','surface.js','stream.js'],
     excludeMatches:dedicated.map(domain => '*://*.' + domain + '/*')
   }
 };

@@ -2,7 +2,7 @@
 // original video while a silent, independently buffered picture catches up.
 (() => {
   if (globalThis.modeldVideoSurface) return;
-  globalThis.modeldVideoSurface = (clock, {invalid, changed} = {}) => {
+  globalThis.modeldVideoSurface = (clock, {invalid, changed, nextFrame} = {}) => {
     const doc = clock.ownerDocument, win = doc.defaultView;
     const root = doc.createElement('span');
     root.dataset.modeldOutput = '';
@@ -20,7 +20,7 @@
     const on = (target, type, listener) => target.addEventListener(type, listener, {signal:events.signal});
     let closed = false, visible = false, running = false, moving = false;
     let frame, timer, deadline, resolve, reject, lastSync = 0, lastSeek = -Infinity;
-    let geometryValid = false, presented = false;
+    let geometryValid = false, presented = false, parked;
     function display(show) {
       if (visible === show) return;
       visible = show;
@@ -64,6 +64,7 @@
     }
     function contains(time) {
       const ranges = video.buffered;
+      if (!ranges) return true;
       for (let i = 0; i < ranges.length; i++)
         if (ranges.start(i) <= time + .002 && ranges.end(i) > time + .002) return true;
       return false;
@@ -75,8 +76,34 @@
       const now = win.performance.now(), play = shouldPlay();
       const rate = clock.playbackRate, delta = clock.currentTime - video.currentTime;
       if (!play && !video.paused) video.pause();
-      if (force || ((!video.seeking || (!contains(video.currentTime) && contains(clock.currentTime))) && now - lastSeek > 350 &&
-          Math.abs(delta) > (play ? 0.11 * Math.max(1, rate) : 0.024))) seek(clock.currentTime);
+      if (parked !== undefined) {
+        if (force || !play) {
+          parked = undefined;
+          force = true;
+        } else if (clock.currentTime + .012 * rate < parked) {
+          if (!video.paused) video.pause();
+          return;
+        } else parked = undefined;
+      }
+      const rateScale = Math.max(1,rate);
+      // Decode starvation is different from a user seek. Repeatedly seeking
+      // to the moving clock can decode the same two-second GOP many times.
+      // Let small offsets converge. For larger ones, prime a known future
+      // keyframe while the original picture keeps playing.
+      const stranded = video.seeking && !contains(video.currentTime) && contains(clock.currentTime);
+      if (force) seek(clock.currentTime);
+      else if ((stranded || !video.seeking) && now - lastSeek > (play ? 720 : 300) &&
+          Math.abs(delta) > (play ? .22 * rateScale : .024) && contains(clock.currentTime)) {
+        const at = play ? nextFrame?.(clock.currentTime + .05 * rateScale) : undefined;
+        if (Number.isFinite(at) && at > clock.currentTime && at - clock.currentTime < 2.15 * rateScale &&
+            contains(at + .003)) {
+          parked = at + .001;
+          if (!video.paused) video.pause();
+          seek(parked);
+          return;
+        }
+        if (!play || stranded || Math.abs(delta) > .5 * rateScale) seek(clock.currentTime);
+      }
       // Small offsets are corrected without a seek or a discontinuity. Never
       // change the rate, volume or pause intent of the site's own element.
       const correction = !play || Math.abs(delta) < 0.012 ? 0 : visible
@@ -92,7 +119,9 @@
       // video frame callback is promised while the master remains paused.
       if (video.readyState >= 2 && !video.seeking && video.videoWidth &&
           (!video.requestVideoFrameCallback || !play)) presented = true;
-      const tolerance = (visible ? 0.065 : 0.028) * Math.max(1, rate);
+      // Rejoin within a single 25 fps source frame after a short decoder
+      // stall. A slightly wider exit threshold prevents rapid flicker.
+      const tolerance = (visible ? 0.065 : 0.04) * Math.max(1, rate);
       display(geometryValid && presented && !clock.seeking && !video.seeking && !clock.ended &&
         clock.readyState >= 2 && video.readyState >= (play ? 3 : 2) && Math.abs(delta) <= tolerance);
     }

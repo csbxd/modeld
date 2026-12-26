@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
-function fixture() {
+function fixture(options={}) {
   const observer = class {observe() {} disconnect() {}};
   let raf, frame, root, tick = 0, invalidated = 0;
   const win = Object.assign(new EventTarget(), {
@@ -34,7 +34,7 @@ function fixture() {
   });
   const world = {Event,AbortController};
   vm.runInNewContext(readFileSync(new URL('../browser/surface.js',import.meta.url),'utf8'),world);
-  const surface = world.modeldVideoSurface(clock,{invalid(){invalidated++;}});
+  const surface = world.modeldVideoSurface(clock,{...options,invalid(){invalidated++;}});
   return {clock,picture,root,surface,doc,frame(){frame(tick,{mediaTime:picture.currentTime});},
     next(){tick += 400;raf(tick);}, invalid:()=>invalidated, released:()=>!raf&&!frame&&!root.isConnected};
 }
@@ -95,4 +95,26 @@ test('native source and encrypted changes relinquish the picture without touchin
   f.surface.destroy();
   await started;
   assert(f.released());
+});
+
+test('a delayed decoder waits at a future keyframe instead of seeking into the same GOP',async () => {
+  const f = fixture({nextFrame: t => Math.ceil(t/2)*2});
+  f.clock.playbackRate = 1;
+  const play = f.surface.start();
+  f.frame();
+  await play;
+  f.clock.currentTime = 15.7;
+  f.next();
+  assert(!f.surface.visible);
+  assert(f.picture.paused);
+  assert(Math.abs(f.picture.currentTime-16.001) < .001);
+  f.frame();
+  f.next();
+  assert(f.picture.paused);
+  assert.equal(f.clock.currentTime,15.7);
+  f.clock.currentTime = 16;
+  f.next();
+  assert(!f.picture.paused);
+  assert(f.surface.visible);
+  f.surface.destroy();
 });

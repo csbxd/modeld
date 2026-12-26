@@ -57,6 +57,7 @@
       this.controller = new AbortController();
       this.active = true;
       this.generation = 0;
+      this.keys = [];
       clock.addEventListener('seeking', () => {
         this.generation++;
         this.planned = this.partEnd = undefined;
@@ -111,6 +112,7 @@
         this.check();
       }
       this.surface = globalThis.modeldVideoSurface(this.clock,{
+        nextFrame:time => this.keys.find(at => at >= time),
         invalid:() => this.cancel(),changed:() => {if (player === this) render();}
       });
       this.video = this.surface.video;
@@ -215,6 +217,13 @@
         const chunk = i === first ? initial : await send('media.segment',{session,index:i}).then(decode);
         this.check();
         await this.write(() => this.buffer.appendBuffer(chunk));
+        const rate = media.output_rate;
+        const boundary = i * media.segment_seconds;
+        const at = start + (rate ? Math.ceil(boundary * rate.numerator / rate.denominator) *
+          rate.denominator / rate.numerator : boundary);
+        this.keys = this.keys.filter(t => Math.abs(t-at) > .001 && bufferedEnd(this.video,t) > t);
+        this.keys.push(at);
+        this.keys.sort((a,b) => a-b);
         if (forward && i === first && generation === this.generation) {
           this.planned = generation;
           // Prime a keyframe offscreen before the site reaches this range.

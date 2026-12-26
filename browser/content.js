@@ -335,6 +335,7 @@
              this.clock.videoHeight !== this.media.height)))
           throw Error('准备期间原视频或清晰度发生变化，请重新选择插帧');
         this.surface = globalThis.modeldVideoSurface(this.clock, {
+          nextFrame: time => this.boundary(this.index(time) + 1),
           invalid: () => {if (this.running && player === this) stop();},
           changed: () => {if (!this.initializing) this.status();}
         });

@@ -1,6 +1,7 @@
 /build*/
 /target/
 *.plan
+*.jit
 *.token
 /config/server.json
 /config/client.json

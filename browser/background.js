@@ -1,41 +1,80 @@
 import{preferences}from'./settings.js';
 const host='org.csbxd.modeld.browser';
-let port=null,next=0;
-const pending=new Map(),tabs=new Map();
-async function native(action,values={}){
-  if(!port){
-    port=chrome.runtime.connectNative(host);
-    port.onMessage.addListener(message=>{
-      const entry=pending.get(message.id);if(!entry)return;
-      if(!message.ok){pending.delete(message.id);clearTimeout(entry.timer);entry.reject(Object.assign(Error(message.error?.message||'本机连接失败'),message.error));return;}
-      if('data'in message){
-        entry.parts.push(message.data);
-        if(!message.done)return;
-        pending.delete(message.id);clearTimeout(entry.timer);
-        entry.resolve({base64:entry.parts.join(''),bytes:message.bytes});
-      }else{pending.delete(message.id);clearTimeout(entry.timer);entry.resolve(message.result);}
-    });
-    port.onDisconnect.addListener(()=>{
-      const error=chrome.runtime.lastError?.message||'本机插帧服务连接已断开';port=null;
-      for(const entry of pending.values()){clearTimeout(entry.timer);entry.reject(Error(error));}
-      pending.clear();
-      // A new host process cannot address the old process's sessions. Drop
-      // both local leases even if the tab no longer has a content script.
-      for (const [id,state] of tabs) {
-        tabs.delete(id);
-        releaseLocal(state);
-        releaseLocal(state.previous);
-        badge(id);
-        const target = state.documentId ? {documentId:state.documentId} : {};
-        chrome.tabs.sendMessage(id, {type:'modeld.failure',error}, target).catch(() => {});
-      }
-    });
-  }
-  const id=++next;
-  return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{pending.delete(id);reject(Error('远端处理超时，请重试'));},120000);
-    pending.set(id,{resolve,reject,timer,parts:[]});port.postMessage({id,action,...values});
+let port = null, next = 0, idleTimer = null;
+const pending = new Map(), tabs = new Map();
+
+// A native messaging port keeps the MV3 worker and host alive, including
+// after a one-off configuration read. Let Chrome update an idle extension.
+function cancelIdle() {
+  clearTimeout(idleTimer);
+  idleTimer = null;
+}
+function disconnectWhenIdle() {
+  if (!port || tabs.size || pending.size || idleTimer !== null) return;
+  const connection = port;
+  idleTimer = setTimeout(() => {
+    idleTimer = null;
+    if (connection !== port || tabs.size || pending.size) return;
+    port = null;
+    connection.disconnect();
+  }, 15000);
+}
+function connect() {
+  const connection = chrome.runtime.connectNative(host);
+  connection.onMessage.addListener(message => {
+    if (connection !== port) return;
+    const entry = pending.get(message.id);
+    if (!entry) return;
+    if (!message.ok) {
+      entry.reject(Object.assign(Error(message.error?.message || '本机连接失败'), message.error));
+    } else if ('data' in message) {
+      entry.parts.push(message.data);
+      if (message.done) entry.resolve({base64:entry.parts.join(''), bytes:message.bytes});
+    } else {
+      entry.resolve(message.result);
+    }
   });
+  connection.onDisconnect.addListener(() => {
+    const error = chrome.runtime.lastError?.message || '本机插帧服务连接已断开';
+    // A late event from an idle disconnect cannot invalidate a newer port.
+    if (connection !== port) return;
+    cancelIdle();
+    port = null;
+    for (const entry of pending.values()) entry.reject(Error(error));
+    pending.clear();
+    // A new host process cannot address the old process's sessions. Drop
+    // both local leases even if the tab no longer has a content script.
+    for (const [id,state] of tabs) {
+      tabs.delete(id);
+      releaseLocal(state);
+      releaseLocal(state.previous);
+      badge(id);
+      const target = state.documentId ? {documentId:state.documentId} : {};
+      chrome.tabs.sendMessage(id, {type:'modeld.failure',error}, target).catch(() => {});
+    }
+  });
+  return connection;
+}
+async function native(action, values = {}) {
+  cancelIdle();
+  if (!port) {
+    if (values.session) throw Error('本机插帧服务连接已断开');
+    port = connect();
+  }
+  const id = ++next;
+  let timer;
+  try {
+    return await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(Error('远端处理超时，请重试')), 120000);
+      pending.set(id, {resolve, reject, parts:[]});
+      port.postMessage({id, action, ...values});
+    });
+  } finally {
+    // Include host errors, timeouts and synchronous postMessage failures.
+    clearTimeout(timer);
+    pending.delete(id);
+    disconnectWhenIdle();
+  }
 }
 const extensionPage=sender=>sender.url?.startsWith(chrome.runtime.getURL(''));
 async function page(sender,operation,parameters){
@@ -69,6 +108,7 @@ async function stop(tabId) {
   tabs.delete(tabId);
   badge(tabId);
   await Promise.all([dispose(state), dispose(state.previous)]);
+  disconnectWhenIdle();
 }
 function rollback(tabId, state) {
   if (tabs.get(tabId) !== state) return;
@@ -77,6 +117,7 @@ function rollback(tabId, state) {
   badge(tabId, state.previous);
   state.previous = null;
   void dispose(state);
+  disconnectWhenIdle();
 }
 async function open(tabId, sender, message) {
   const targetFps = message.targetFps;
@@ -90,6 +131,7 @@ async function open(tabId, sender, message) {
   const old = previous ? null : stop(tabId);
   const state = {cache:new Map(),cacheBytes:0,clock:0,paused:true,error:null,
     documentId:sender.documentId,previous};
+  cancelIdle();
   tabs.set(tabId, state);
   const check = () => {
     if (tabs.get(tabId) !== state) throw Error('已取消插帧');
@@ -144,18 +186,22 @@ async function open(tabId, sender, message) {
 }
 async function route(message,sender){
   const tabId=sender.tab?.id;
-  if(message.type==='options.open'){await chrome.runtime.openOptionsPage();return null;}
   if(message.type==='config.get'){
     const local=await chrome.storage.local.get('preferences');
     return {service:await native('config_get'),preferences:preferences(local.preferences)};
   }
-  if(message.type==='config.save'){
-    if(!extensionPage(sender))throw Error('仅设置页可以修改服务配置');
-    const pref=preferences(message.preferences);
-    const service=await native('config_save',{value:message.service});
-    await chrome.storage.local.set({preferences:pref});return {service,preferences:pref};
+  if (message.type === 'config.save') {
+    if (!extensionPage(sender)) throw Error('仅扩展页可以修改设置');
+    const saved = {preferences:preferences(message.preferences)};
+    if (message.service !== undefined)
+      saved.service = await native('config_save', {value:message.service});
+    await chrome.storage.local.set({preferences:saved.preferences});
+    return saved;
   }
-  if(message.type==='service.test')return native('health');
+  if (message.type === 'service.test') {
+    if (!extensionPage(sender)) throw Error('仅扩展页可以测试连接');
+    return native('health');
+  }
   if(message.type==='tab.status'){
     if(!extensionPage(sender))throw Error('无效操作');
     const state=tabs.get(message.tabId);

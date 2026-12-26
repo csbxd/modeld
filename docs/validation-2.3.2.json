@@ -1,0 +1,227 @@
+{
+  "version": "2.3.2",
+  "browser": "Chrome 159 arm64, 60 Hz virtual display, isolated profile",
+  "date": "2026-12-26",
+  "method": "Actual extension in a disposable profile connected to a private s8030 GPU process. The local fixture provides synthetic progressive MP4 and a secondary preview. Both rates use the real authenticated fragment API and the Chrome action popup. The negative test denies additional Range reads. Compositor submissions are observations, independent of the encoded cadence and physical display.",
+  "test60": {
+    "waiting": {
+      "chip": {
+        "text": "准备插帧原画质",
+        "mode": "opening",
+        "shown": true
+      },
+      "phase": "opening",
+      "effective": false,
+      "visibleFps": 0,
+      "paused": false,
+      "presentedFps": null,
+      "badge": "…"
+    },
+    "success": {
+      "chip": {
+        "text": "插帧中29.97 → 59.94 FPS",
+        "mode": "live",
+        "shown": true
+      },
+      "phase": "on",
+      "effective": true,
+      "visibleFps": 60,
+      "paused": false,
+      "sourceFps": 29.97002997002997,
+      "outputFps": 59.94005994005994,
+      "presentedFps": null,
+      "badge": "60"
+    },
+    "measured": {
+      "chip": {
+        "text": "插帧中29.97 → 59.94 FPS",
+        "mode": "live",
+        "shown": true
+      },
+      "phase": "on",
+      "effective": true,
+      "visibleFps": 60,
+      "paused": false,
+      "sourceFps": 29.97002997002997,
+      "outputFps": 59.94005994005994,
+      "presentedFps": 57,
+      "badge": "60"
+    },
+    "paused": {
+      "chip": {
+        "text": "插帧已暂停59.94 FPS",
+        "mode": "paused",
+        "shown": true
+      },
+      "phase": "on",
+      "effective": true,
+      "visibleFps": 60,
+      "paused": true,
+      "sourceFps": 29.97002997002997,
+      "outputFps": 59.94005994005994,
+      "presentedFps": null,
+      "badge": "60"
+    },
+    "resumedSeek": {
+      "chip": {
+        "text": "插帧已暂停59.94 FPS",
+        "mode": "paused",
+        "shown": true
+      },
+      "phase": "on",
+      "effective": true,
+      "visibleFps": 60,
+      "paused": true,
+      "sourceFps": 29.97002997002997,
+      "outputFps": 59.94005994005994,
+      "presentedFps": null,
+      "badge": "60"
+    },
+    "closed": {
+      "chip": {
+        "text": "插帧已关闭原画质",
+        "mode": "off",
+        "shown": true
+      },
+      "phase": "off",
+      "effective": false,
+      "visibleFps": 0,
+      "paused": false,
+      "presentedFps": null,
+      "badge": ""
+    },
+    "popup": {
+      "title": "插帧生效 · 29.97 → 59.94 FPS",
+      "metrics": "",
+      "stat": "57 帧/秒",
+      "top": 0,
+      "universal": true
+    },
+    "paused_popup": {
+      "title": "插帧已暂停 · 29.97 → 59.94 FPS",
+      "metrics": "",
+      "stat": "已暂停",
+      "top": 0,
+      "universal": true
+    },
+    "hidden_during_seek": true
+  },
+  "test120": {
+    "waiting": {
+      "chip": {
+        "text": "准备插帧原画质",
+        "mode": "opening",
+        "shown": true
+      },
+      "phase": "opening",
+      "effective": false,
+      "visibleFps": 0,
+      "paused": false,
+      "presentedFps": null,
+      "badge": "…"
+    },
+    "success": {
+      "chip": {
+        "text": "插帧中59.94 → 119.88 FPS",
+        "mode": "live",
+        "shown": true
+      },
+      "phase": "on",
+      "effective": true,
+      "visibleFps": 120,
+      "paused": false,
+      "sourceFps": 59.94005994005994,
+      "outputFps": 119.88011988011988,
+      "presentedFps": null,
+      "badge": "120"
+    },
+    "measured": {
+      "chip": {
+        "text": "插帧中59.94 → 119.88 FPS",
+        "mode": "live",
+        "shown": true
+      },
+      "phase": "on",
+      "effective": true,
+      "visibleFps": 120,
+      "paused": false,
+      "sourceFps": 59.94005994005994,
+      "outputFps": 119.88011988011988,
+      "presentedFps": 60,
+      "badge": "120"
+    },
+    "paused": {
+      "chip": {
+        "text": "插帧已暂停119.88 FPS",
+        "mode": "paused",
+        "shown": true
+      },
+      "phase": "on",
+      "effective": true,
+      "visibleFps": 120,
+      "paused": true,
+      "sourceFps": 59.94005994005994,
+      "outputFps": 119.88011988011988,
+      "presentedFps": null,
+      "badge": "120"
+    },
+    "resumedSeek": {
+      "chip": {
+        "text": "插帧已暂停119.88 FPS",
+        "mode": "paused",
+        "shown": true
+      },
+      "phase": "on",
+      "effective": true,
+      "visibleFps": 120,
+      "paused": true,
+      "sourceFps": 59.94005994005994,
+      "outputFps": 119.88011988011988,
+      "presentedFps": null,
+      "badge": "120"
+    },
+    "closed": {
+      "chip": {
+        "text": "插帧已关闭原画质",
+        "mode": "off",
+        "shown": true
+      },
+      "phase": "off",
+      "effective": false,
+      "visibleFps": 0,
+      "paused": false,
+      "presentedFps": null,
+      "badge": ""
+    },
+    "popup": {
+      "title": "插帧生效 · 59.94 → 119.88 FPS",
+      "metrics": "",
+      "stat": "60 帧/秒",
+      "top": 0,
+      "universal": true
+    },
+    "paused_popup": {
+      "title": "插帧已暂停 · 59.94 → 119.88 FPS",
+      "metrics": "",
+      "stat": "已暂停",
+      "top": 0,
+      "universal": true
+    },
+    "hidden_during_seek": true
+  },
+  "failed_read": {
+    "title": "原画质 · 插帧未生效",
+    "metrics": "无法匿名分段读取此视频，继续播放原片",
+    "stat": "—",
+    "top": 0,
+    "universal": true
+  },
+  "controls": {
+    "placement": "Universal and YouTube precede all playback and service controls.",
+    "indicator_cases": 19,
+    "popup_mocked_states": 28,
+    "keyboard_checks": 68,
+    "effect": "Numbers follow the visible video. Native fallbacks never show an active FPS badge."
+  },
+  "host_permissions": "Two existing Bilibili hostnames use scheme-agnostic grants so that revoking optional all-site access cannot remove the default integration. Bilibili content matching and runtime validation remain HTTPS-only. New Chrome host warning text matches 2.3.1."
+}

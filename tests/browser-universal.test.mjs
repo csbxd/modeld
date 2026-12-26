@@ -386,3 +386,16 @@ test('manual retry explicitly attempts a previously rejected movie only once', a
   await t.detector.stop();
   assert.equal(t.detector.candidate(),null);
 });
+
+test('the popup can explain why a visible film is not a candidate without returning a URL',async()=>{
+  for (const [props,text] of [[{mediaKeys:{}},/受保护/],[{duration:Infinity},/直播/],
+    [{duration:3},/8 秒/],[{videoWidth:3840},/1080p/],[{ended:true},/已结束/],[{paused:true},/等待视频播放/]]) {
+    const e = environment();
+    e.video('do-not-disclose',props);
+    e.detector.mount();
+    await e.tick(840);
+    assert.match(e.detector.explain(),text);
+    assert(!e.detector.explain().includes('do-not-disclose'));
+    await e.detector.stop();
+  }
+});

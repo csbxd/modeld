@@ -109,6 +109,28 @@
       }
       return (best || paused)?.video || null;
     }
+    // Only used when a popup asks for details. Never return DOM text, the
+    // video address or information about hidden videos to the worker.
+    function explain() {
+      if (document.hidden) return '请切回视频标签页';
+      let best, weight = 0;
+      for (const [v, fraction] of videos) {
+        if (!attached(v) || !fraction) continue;
+        const value = score(v, fraction, false);
+        if (value > weight) {weight = value;best = v;}
+      }
+      if (!best) return '未找到可见的主视频，请播放视频并将画面移到可视区域';
+      if (best.mediaKeys || encrypted.has(best)) return '受保护的视频保留原画质';
+      if (best.srcObject || best.duration === Infinity) return '直播和实时视频暂不支持插帧';
+      if (best.error) return '原视频无法播放';
+      if (best.ended) return '视频已结束';
+      if (best.duration < 8) return '短于 8 秒的视频已跳过';
+      if (Math.max(best.videoWidth,best.videoHeight) > 1920 ||
+          Math.min(best.videoWidth,best.videoHeight) > 1080) return '请切换到 1080p 或以下画质';
+      if (best.readyState < 2 || best.seeking) return '正在等待原视频就绪';
+      if (!source(best)) return '当前视频的尺寸或来源暂不支持插帧';
+      return best.paused ? '等待视频播放' : '正在识别播放中的主视频';
+    }
     async function resume(video = candidate()) {
       if (!video || !controller) return false;
       const owner = controller, src = video.currentSrc;
@@ -275,6 +297,6 @@
       controller = null;
       return suspend('stop');
     }
-    return {mount, stop, candidate, resume, current: () => active?.video || null, dismiss: () => refuse('dismiss')};
+    return {mount, stop, candidate, resume, explain, current: () => active?.video || null, dismiss: () => refuse('dismiss')};
   };
 })();

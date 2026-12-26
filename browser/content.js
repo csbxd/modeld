@@ -56,7 +56,23 @@
   let player = null, preparing = null, closing = null, restoring = null, epoch = 0, fps = 0;
   let phase = 'off', error = '', originalRoute = '';
   const menu = globalThis.modeldQualityMenu(select, restoreNative);
-  function render() { menu.update({phase, fps, error, detail: player?.detail || ''}); }
+  function playbackState() {
+    const v = player?.video, quality = v?.getVideoPlaybackQuality?.();
+    const effective = !!player?.running && !player.initializing && !v.ended &&
+      (player.surface ? player.surface.visible : player.attached && !v.seeking && v.readyState >= 2);
+    const media = player?.playingMedia();
+    const actual = media?.output_rate;
+    return {site:'bilibili', phase, fps, error, detail:player?.detail, effective, available:true,
+      visibleFps:effective ? media.output_fps : 0, paused:!!player?.clock?.paused,
+      sourceFps:media?.source_fps, outputFps:actual ? actual.numerator / actual.denominator : media?.output_fps,
+      presentedFps:effective ? player.surface?.presentedFps ?? null : null,
+      ahead:v ? ahead(v) : 0, rate:player?.clock?.playbackRate,
+      frames:quality?.totalVideoFrames, dropped:quality?.droppedVideoFrames};
+  }
+  function render() {
+    menu.update({phase, fps, error, detail: player?.detail || ''});
+    player?.publish();
+  }
 
   class Playback {
     constructor(opened, replacing) {
@@ -124,6 +140,18 @@
       return Math.min(this.media.segment_count - 1, Math.max(0, time < this.boundary(i) ? i - 1 : i));
     }
     request(type, values = {}) { return call(type, {session: this.created.id, ...values}); }
+    playingMedia() {
+      return this.oldUntil && this.video.currentTime < this.oldUntil && !this.seekHistory
+        ? this.priorMedia || this.media : this.media;
+    }
+    publish() {
+      if (!this.running || this.initializing || this !== player) return;
+      const visible = playbackState().visibleFps;
+      if (this.shown === visible) return;
+      this.surface?.resetMeasurement?.();
+      this.shown = visible;
+      this.request('session.view',{visibleFps:visible}).catch(() => {this.shown = undefined;});
+    }
     hold(value) {
       this.switching = value;
       if (!value) this.committing = false;
@@ -199,7 +227,7 @@
         }
         if (old.generation !== generation || routeKey() !== originalRoute || this.video.src !== old.url)
           throw Error('播放位置已变化，保留原插帧档');
-        await this.request('session.commit');
+        await this.request('session.commit',{keepPicture:true});
         if (!live()) return;
       } catch (cause) {
         if (!live()) return;
@@ -221,7 +249,9 @@
       }
       // Keep the old object and its listeners, updating only the lease and
       // decoding configuration. No src assignment, pause, play, seek or load.
+      old.priorMedia = old.playingMedia();
       old.created = this.created;
+      old.shown = undefined;
       old.preferences = this.preferences;
       old.media = this.media;
       old.header = prepared.header;
@@ -404,6 +434,7 @@
       this.pump().catch(cause => this.failure(cause));
     }
     status() {
+      this.publish();
       if (!this.running || this.switching) return;
       const v = this.video, playing = !v.paused && !v.ended && !v.seeking;
       const buffer = ahead(v), waiting = playing && v.readyState < 3 && buffer < 0.15;
@@ -479,6 +510,7 @@
           await this.write(() => this.buffer.remove(0, cut - 0.08));
           if (!this.running || generation !== this.generation) return;
           this.oldUntil = 0;
+          this.priorMedia = null;
           this.seekHistory = false;
           await this.finishTail(false);
         }
@@ -648,11 +680,7 @@
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (message.type === 'modeld.toggle') { toggle(); reply({ok: true}); }
     if (message.type === 'modeld.failure' && phase !== 'off' && !closing) fail(Error(message.error));
-    if (message.type === 'modeld.status') {
-      const v = player?.video, quality = v?.getVideoPlaybackQuality?.();
-      reply({phase, fps, error, detail: player?.detail, ahead: v ? ahead(v) : 0, rate: player?.clock?.playbackRate,
-        frames: quality?.totalVideoFrames, dropped: quality?.droppedVideoFrames});
-    }
+    if (message.type === 'modeld.status') reply(playbackState());
   });
   document.addEventListener('keydown', event => {
     if (chrome.runtime?.id && event.altKey && event.shiftKey && event.code === 'KeyI' && !event.repeat &&

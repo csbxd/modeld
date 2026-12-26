@@ -99,9 +99,22 @@ async function dispose(state) {
   if (state?.created) await native('close', {session:state.created.id}).catch(() => {});
 }
 function badge(tabId, state) {
-  const fps = state?.stream ? state.fps : state?.created?.manifest.media.output_fps;
-  chrome.action.setBadgeText({tabId, text:fps ? String(fps) : ''}).catch(() => {});
-  if (fps) chrome.action.setBadgeBackgroundColor({tabId, color:'#1b8f71'});
+  const fps = state?.shown || 0;
+  const text = !state ? '' : fps ? String(fps) : '…';
+  const title = !state ? 'RIFE 插帧' : fps ? '插帧画面已显示 · ' + fps + ' FPS'
+    : state.waiting ? '正在同步，当前显示原画质' : '正在准备插帧，当前显示原画质';
+  chrome.action.setBadgeText({tabId,text}).catch(() => {});
+  if (state) chrome.action.setBadgeBackgroundColor({tabId,color:fps ? '#087b61' : '#a65d05'})?.catch(() => {});
+  chrome.action.setTitle?.({tabId,title})?.catch(() => {});
+}
+function reportPicture(tabId, state, message) {
+  const visible = message.visibleFps;
+  if (![0,60,120].includes(visible)) throw Error('无效的显示帧率');
+  state.shown = visible;
+  state.waiting = !visible;
+  const head = tabs.get(tabId);
+  if (state === head || state === head?.previous) badge(tabId,state);
+  return null;
 }
 async function stop(tabId) {
   const state = tabs.get(tabId);
@@ -134,6 +147,7 @@ async function open(tabId, sender, message) {
     documentId:sender.documentId,previous};
   cancelIdle();
   tabs.set(tabId, state);
+  if (!previous) badge(tabId,state);
   const check = () => {
     if (tabs.get(tabId) !== state) throw Error('已取消插帧');
   };
@@ -178,7 +192,6 @@ async function open(tabId, sender, message) {
     state.lease = setInterval(renew, 10000);
     await renew();
     check();
-    if (!previous) badge(tabId, state);
     return {created, preferences:pref, source:{identity:source.identity,nativeClock:!!message.nativeClock}};
   } catch (error) {
     rollback(tabId, state);
@@ -199,6 +212,7 @@ async function streamRequest(message, sender) {
     const state = {stream:true,run,documentId,previous,site:isUniversal(sender.url)?'universal':'youtube',
       fps:message.fps,cache:new Map(),clock:0,cacheBytes:0};
     tabs.set(tabId,state);
+    if (!previous) badge(tabId,state);
     try {
       await old;
       const support = await native('fragment_support').catch(() => null);
@@ -216,6 +230,7 @@ async function streamRequest(message, sender) {
   const state = head?.run === run ? head : head?.previous;
   if (!state?.stream || state.run !== run || state.documentId !== documentId)
     throw Error('插帧会话已关闭');
+  if (message.type === 'stream.view') return reportPicture(tabId,state,message);
   if (message.type === 'stream.stop') {
     if (head === state) rollback(tabId,state);
     else {head.previous = null;await dispose(state);}
@@ -225,7 +240,7 @@ async function streamRequest(message, sender) {
     if (head !== state) throw Error('切换已取消');
     const prior = state.previous;
     state.previous = null;
-    badge(tabId,state);
+    reportPicture(tabId,state,{visibleFps:message.visibleFps ?? 0});
     void dispose(prior);
     return null;
   }
@@ -348,6 +363,7 @@ async function route(message,sender){
   const state = head?.created?.id === message.session ? head : head?.previous;
   if (!state?.created || state.documentId !== sender.documentId || message.session !== state.created.id)
     throw Error('插帧会话已关闭');
+  if (message.type === 'session.view') return reportPicture(tabId,state,message);
   if (message.type === 'session.cancelReplacement') {
     // The new native open may still be pending and have no session ID yet.
     if (head.previous === state) rollback(tabId, head);
@@ -359,6 +375,7 @@ async function route(message,sender){
     else {
       const old = state.previous;
       state.previous = null;
+      if (message.keepPicture) state.shown = old.shown;
       badge(tabId, state);
       void dispose(old);
     }

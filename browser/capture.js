@@ -3,6 +3,9 @@
 // Never read network requests, player credentials, audio or decrypted frames.
 (() => {
   const key = Symbol.for('org.csbxd.modeld.fragments.v1');
+  try {if (window !== top && top.location.origin !== location.origin) return;} catch {return;}
+  const host = location.hostname.replace(/\.+$/, '');
+  if (!host.includes('.') || /^[\d.]+$|:|(?:^|\.)(?:localhost|local|internal|intranet|lan|home|corp|localdomain|home\.arpa)$/i.test(host)) return;
   if (window[key] || !globalThis.MediaSource || !globalThis.modeldFragmentParser) return;
   const parserFor = globalThis.modeldFragmentParser;
   const lookahead = globalThis.modeldFragmentLookahead;
@@ -118,9 +121,12 @@
     const part = candidates.find(p => p.start <= time + .006) ||
       (future ? candidates.find(p => p.start <= time + 12) : undefined);
     if (!part) return null;
-    const {start,end,samples} = part;
-    const next = candidates.find(p => p !== part && p.track === part.track && Math.abs(p.start - end) < .003);
+    const {start,samples} = part;
+    const next = candidates.find(p => p !== part && p.track === part.track &&
+      p.start > part.end - .003 && p.start <= part.end + .1);
     const data = next && lookahead ? lookahead(part,next) : part.data;
+    // Only a validated, consecutive MP4 keyframe can extend the window.
+    const end = data !== part.data && !part.codec.startsWith('V_') ? next.start : part.end;
     let encoded;
     if (data.toBase64) encoded = data.toBase64();
     else {

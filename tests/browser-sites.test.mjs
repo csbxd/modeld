@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {allowedSite,enabledSites,readPart,syncSites,youtubeOrigin} from '../browser/sites.js';
+import {allowedSite,enabledSites,readPart,syncSites,youtubeOrigin,isUniversal,universalOrigins} from '../browser/sites.js';
 
 function fixture(t) {
   const granted = new Set();
@@ -65,4 +65,24 @@ test('only a same-origin buffered video may supply a window and only from its or
   assert.deepEqual(await readPart(sender,src,3.1,false),{start:3,end:5});
   assert.deepEqual(f.executed().target,{tabId:44,documentIds:['watch1']});
   assert.deepEqual(f.executed().args,[src,3.1,false]);
+});
+
+test('generic discovery excludes dedicated players and local names, and both integrations can coexist',async t=>{
+  const {granted,scripts} = fixture(t);
+  for (const host of ['www.bilibili.com','bilibili.com','m.youtube.com','www.youtube.com','youtu.be',
+    'youtube-nocookie.com','localhost','127.0.0.1','192.168.1.1','[::1]','server','media.lan','video.home.arpa'])
+    assert(!isUniversal('https://'+host+'/watch'));
+  assert(isUniversal('https://watch.example.org/videos/32'));
+  granted.add(youtubeOrigin);
+  await syncSites({key:'youtube',value:true});
+  for (const origin of universalOrigins) granted.add(origin);
+  await syncSites({key:'universal',value:true});
+  assert.equal(scripts.size,4);
+  assert(scripts.get('modeld-universal').excludeMatches.includes('*://*.youtube.com/*'));
+  assert.equal(scripts.get('modeld-universal').world,'ISOLATED');
+  assert(scripts.get('modeld-universal-capture').allFrames);
+  assert(await allowedSite({...sender,url:'https://watch.example.org/videos/32'}));
+  await syncSites({key:'youtube',value:false});
+  assert.equal(await allowedSite(sender),false);
+  assert.equal(scripts.size,2);
 });

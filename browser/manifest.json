@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "RIFE 插帧 · B站和 YouTube",
+  "name": "RIFE 插帧 · modeld",
   "version": "2.3.0",
-  "description": "在 B 站和 YouTube 播放器的画质菜单选择 60 或 120 FPS，由 modeld 远端 GPU 进行 RIFE Heavy FP32 插帧。",
+  "description": "在 B 站和 YouTube 画质菜单选择 60 或 120 FPS。可选自动识别其他网站的主视频，由 modeld 进行 RIFE Heavy FP32 插帧。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnMNPG0UzW0UzOBZCanBKTIjo165xFVQPEkqMt0FNsx6HStRILC6qyQ+aRrZM2/g4QMgyr9z5vL8fHWA6GHZID57lHPTN+EZR22geyRRR5/2uDom14oQ/N1CUpsd3H0WNdYaUH9tzCSqE357hL/i42tY7wJ0c5MVuNoySJBYhPNnmm8Yl2CBEPmroYRUAqP0lC3AR5wMzTXx0ENI7ZJDQUzlG7xsH+YoVB0OCaiX1laOlNqmQsLaD+yD/VT9lwGolkZssIx6xZOMn6AkS4RXQuhAvD/6g4536F9lolFhfPUJHASuUrfPr0SNP6wWK0N4TSQmWhmdpwxPTa5Tn6qJuowIDAQAB",
   "permissions": [
     "storage",
@@ -48,6 +48,8 @@
     "128": "icons/128.png"
   },
   "optional_host_permissions": [
-    "https://www.youtube.com/*"
+    "https://www.youtube.com/*",
+    "https://*/*",
+    "http://*/*"
   ]
 }

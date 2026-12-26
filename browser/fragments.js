@@ -220,11 +220,19 @@
     const name = one(track, 0x86);
     check(name.length <= 8 && ['V_VP9', 'V_VP8', 'V_AV1'].includes(text(name)));
     const duration = optional(track, 0x23e383);
-    return {codec: text(name), id: uint(one(track, 0xd7)), duration: duration ? uint(duration) / 1e9 : 0};
+    let seconds = duration ? uint(duration) / 1e9 : 0;
+    // DefaultDuration is integer nanoseconds, even for 60 and 60000/1001.
+    // Recover an exact cadence only within a single nanosecond of that value.
+    if (seconds) {
+      const fps = Math.round(1 / seconds);
+      seconds = [1 / fps, 1001 / (fps * 1000)].find(candidate => Math.abs(seconds - candidate) <= 1.01e-9) ?? seconds;
+    }
+    return {codec: text(name), id: uint(one(track, 0xd7)), duration: seconds};
   }
   function webmRange(bytes, track, scale) {
     const cluster = elements(bytes), base = uint(one(cluster, 0xe7));
     let samples = 0, start = Infinity, last = -Infinity, tail = 0, sync = false, key;
+    let constant = !!track.duration, earliest = 0, latest = 0;
     for (const {id, body} of cluster) {
       if (id !== 0xa3 && id !== 0xa0) continue;
       const group = id === 0xa0 ? elements(body) : null;
@@ -234,15 +242,25 @@
       const pts = base + view(block).getInt16(number.width);
       const flags = block[number.width + 2];
       check(!(flags & 6) && Number.isSafeInteger(pts) && samples < MAX_SAMPLES); // no lacing
+      const duration = group && optional(group, 0x9b);
+      // Every timestamp must be consistent with rounding the same clock.
+      // Their inferred origins must fit in one tick, including the first.
+      if (duration || pts <= last) constant = false;
+      if (samples && constant) {
+        const residual = (pts - start) * scale - samples * track.duration;
+        earliest = Math.min(earliest, residual);
+        latest = Math.max(latest, residual);
+        if (latest - earliest >= Math.min(.002, scale) * (1 - 1e-7)) constant = false;
+      }
       if (!samples) {
         sync = group ? !group.some(entry => entry.id === 0xfb) : !!(flags & 0x80);
-        if (sync && !(flags & 8) && (!group || group.every(entry => [0xa1, 0x9b].includes(entry.id))))
+        if (sync && (duration || track.duration) && !(flags & 8) &&
+            (!group || group.every(entry => [0xa1, 0x9b].includes(entry.id))))
           key = {pts, id, pos:body.byteOffset - bytes.byteOffset, length:body.length};
       }
       start = Math.min(start, pts);
       if (pts >= last) {
         last = pts;
-        const duration = group && optional(group, 0x9b);
         tail = duration ? uint(duration) * scale : track.duration;
       }
       samples++;
@@ -250,7 +268,8 @@
     if (!tail && samples > 1) tail = (last - start) * scale / (samples - 1);
     check(samples && tail);
     const link = key?.pts === start ? {base, scale, key} : null;
-    return {start: start * scale, end: last * scale + tail, samples, sync, link};
+    const end = constant ? start * scale + samples * track.duration : last * scale + tail;
+    return {start: start * scale, end, samples, sync, link};
   }
   function webm() {
     let ebml, info, init, scale, track, cursor = 0;
@@ -365,8 +384,13 @@
           a.length !== data.length || b.length !== next.data.length ||
           data.length + b.key.length > LIMIT) return data;
       const mp4 = a.type === 'video/mp4';
-      if (mp4 && (a.id !== b.id || a.next !== b.base)) return data;
-      if (Math.abs(a.end - b.start) > (mp4 ? 1e-7 : Math.min(.002, a.scale + 1e-7))) return data;
+      if (mp4) {
+        // With B-frames and VFR a sample's decode duration can end before
+        // the following keyframe's PTS. Require consecutive decode clocks
+        // and a bounded positive presentation gap, never an overlap.
+        if (a.id !== b.id || a.next !== b.base || b.start + 1e-7 < a.end ||
+            b.start - a.end > .1 || b.start - a.start > 16) return data;
+      } else if (Math.abs(a.end - b.start) > Math.min(.002, a.scale + 1e-7)) return data;
       for (let i = 0; i < a.init; ++i) if (data[i] !== next.data[i]) return data;
       return concat(data, ...(mp4 ? mp4Key(next.data, b) : webmKey(next.data, b)));
     } catch {

@@ -30,7 +30,7 @@ The mpv adapter constructs an EDL timeline with a shared initialization prefix. 
 
 ## Invariants
 
-- Source inputs are HTTP(S) URL lists with their own validated headers. Separate audio can have independent credentials and backup URLs.
+- URL inputs are HTTP(S) address lists with their own validated headers. The browser fragment route instead accepts a bounded video-only MP4 or WebM byte range with no external resources. Separate audio can have independent credentials and backup URLs.
 - A session slot remains occupied until native probing or rendering actually exits. Disconnecting a create request signals cancellation; it does not detach work outside the limit.
 - The GPU worker serializes inference. Duplicate requests share one pending result. Pending work is bounded by the global queue; completed results use LRU eviction.
 - Leases renew on explicit lease updates and media demand. Observability queries do not keep abandoned sessions alive.
@@ -64,3 +64,9 @@ The native host reuses the media HTTP connection and keeps control calls indepen
 Both configuration files reject unknown fields. A deployment migrates the operator's endpoint, credentials, bind address and limits once, then installs matching 2.0 client/server packages. Requests without a target keep the original v2 fixed 60 fps timeline. The browser checks target and VBR capabilities before opening a newer profile.
 
 Portage owns programs, SDK/model dependencies, service definitions and examples. Credentials, NetBird addresses and resource limits remain deployment configuration; cached engines and media are runtime data. The mpv executable is unchanged.
+
+## GPU workspace lifetime
+
+Two CUDA streams execute inference in parallel. The GPU worker serializes complete segments, including lazy profile construction. Profiles reuse one set of activation and tensor buffers per stream. Each CUDA Graph retains a stable virtual address. On GPUs with CUDA virtual memory management, switching to a smaller shape can return excess physical pages when the difference exceeds 64 MiB. Graphics memory is unmapped after at least five seconds without a render, on the next five-second cleanup tick. A busy render skips cleanup. Warm graph addresses, model weights, pinned staging buffers and CPU plan caches remain available.
+
+The engine allocates storage again on the first interpolated frame. Original frames bypass that storage. Devices without virtual memory management retain fixed CUDA allocations while the corresponding profiles are alive. The optional rife-workspace benchmark checks remapping, release, fallback allocation and output equality. The current engine remains RIFE 4.26 Heavy, full FP32, TF32 disabled.

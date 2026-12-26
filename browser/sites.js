@@ -1,11 +1,27 @@
 // Optional player integrations never expand required installation access.
 export const youtubeOrigin = 'https://www.youtube.com/*';
+export const universalOrigins = ['https://*/*','http://*/*'];
 export const isYoutube = url => /^https:\/\/www\.youtube\.com\//.test(url || '');
 export const isBili = url => /^https:\/\/(?:www|m)\.bilibili\.com\//.test(url || '');
+const dedicated = ['bilibili.com','bilibili.tv','b23.tv','youtube.com','youtu.be','youtube-nocookie.com'];
+export function isUniversal(url) {
+  try {
+    const page = new URL(url);
+    const host = page.hostname.replace(/\.+$/, '');
+    return ['http:', 'https:'].includes(page.protocol) && host.includes('.') && !page.username && !page.password &&
+      !/^[\d.]+$|:|(?:^|\.)(?:localhost|local|internal|intranet|lan|home|corp|localdomain|home\.arpa)$/i.test(host) &&
+      !dedicated.some(domain => host === domain || host.endsWith('.'+domain));
+  } catch {return false;}
+}
 const definitions = {
   youtube: {
     origins:[youtubeOrigin],
     files:['youtube-quality.js','surface.js','stream.js']
+  },
+  universal: {
+    origins:universalOrigins,
+    files:['direct.js','universal.js','surface.js','stream.js'],
+    excludeMatches:dedicated.map(domain => '*://*.' + domain + '/*')
   }
 };
 export async function enabledSites() {
@@ -18,15 +34,18 @@ export async function enabledSites() {
 export async function allowedSite(sender) {
   if (sender.frameId !== 0 || !sender.documentId) return false;
   if (isYoutube(sender.url)) return (await enabledSites()).youtube;
+  if (isUniversal(sender.url)) return (await enabledSites()).universal;
   return false;
 }
 function registrations(enabled) {
   const entries = [];
-  for (const [key, {origins:matches, files:js}] of Object.entries(definitions)) {
+  for (const [key, {origins:matches, files:js, excludeMatches}] of Object.entries(definitions)) {
     if (!enabled[key]) continue;
     const id = 'modeld-' + key;
-    entries.push({id:id + '-capture',matches,js:['fragments.js','capture.js'],world:'MAIN',runAt:'document_start'});
-    entries.push({id,matches,js,world:'ISOLATED',runAt:'document_idle'});
+    const sites = excludeMatches ? {matches,excludeMatches} : {matches};
+    entries.push({id:id + '-capture',...sites,js:['fragments.js','capture.js'],world:'MAIN',
+      allFrames:key === 'universal',runAt:'document_start'});
+    entries.push({id,...sites,js,world:'ISOLATED',runAt:'document_idle'});
   }
   return entries;
 }
@@ -59,7 +78,8 @@ export function syncSites(change) {
 export async function disablePages(key) {
   const spec = Object.hasOwn(definitions,key) && definitions[key];
   if (!spec) return;
-  const tabs = await chrome.tabs.query({url:spec.origins});
+  const tabs = (await chrome.tabs.query({url:spec.origins})).filter(t =>
+    key === 'universal' ? isUniversal(t.url) : isYoutube(t.url));
   await Promise.allSettled(tabs.map(async tab => {
     await chrome.tabs.sendMessage(tab.id, {type:'modeld.disable'}).catch(() => {});
     await chrome.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',
@@ -75,14 +95,27 @@ export async function readPart(sender, src, time, future) {
   const [{result} = {}] = await chrome.scripting.executeScript({
     target:{tabId:sender.tab.id, documentIds:[sender.documentId]}, world:'MAIN',
     args:[src,time,!!future], func:(url,time,future) => {
-      const api = window[Symbol.for('org.csbxd.modeld.fragments.v1')];
+      const key = Symbol.for('org.csbxd.modeld.fragments.v1');
+      const api = window[key];
       if (!api) return {missing:true};
       if (location.hostname === 'www.youtube.com') {
         const p = document.getElementById('movie_player'), v = p?.querySelector('video.html5-main-video');
         if (!v || v.currentSrc !== url || v.mediaKeys || !Number.isFinite(v.duration) ||
             p.matches('.ad-showing,.ad-interrupting,.ytp-live')) return null;
       }
-      return api.read(url,time,future);
+      if (location.hostname === 'www.youtube.com') return api.read(url,time,future);
+      // Top-level detection may choose a player embedded in a same-origin frame.
+      const queue = [window];
+      for (let i=0; i<queue.length && i<48; i++) {
+        const frame = queue[i];
+        try {
+          if (frame.location.origin !== location.origin) continue;
+          const part = frame[key]?.read(url,time,future);
+          if (part) return part;
+          for (let j=0;j<frame.frames.length && queue.length<48;j++) queue.push(frame.frames[j]);
+        } catch {}
+      }
+      return null;
     }
   });
   if (result?.missing) throw Error('请刷新视频页后重新选择插帧');

@@ -1,5 +1,5 @@
 import{preferences}from'./settings.js';
-import {allowedSite,disablePages,enabledSites,isBili,readPart,syncSites,youtubeOrigin} from './sites.js';
+import {allowedSite,disablePages,enabledSites,isBili,isUniversal,readPart,syncSites,universalOrigins,youtubeOrigin} from './sites.js';
 const host='org.csbxd.modeld.browser';
 let port = null, next = 0, idleTimer = null;
 const pending = new Map(), tabs = new Map();
@@ -196,7 +196,8 @@ async function streamRequest(message, sender) {
       last.run === message.replace ? last : null;
     if (message.replace && !previous) throw Error('原插帧会话已变更');
     const old = previous ? null : stop(tabId);
-    const state = {stream:true,run,documentId,previous,fps:message.fps,cache:new Map(),clock:0,cacheBytes:0};
+    const state = {stream:true,run,documentId,previous,site:isUniversal(sender.url)?'universal':'youtube',
+      fps:message.fps,cache:new Map(),clock:0,cacheBytes:0};
     tabs.set(tabId,state);
     try {
       await old;
@@ -239,7 +240,8 @@ async function streamRequest(message, sender) {
   if (message.type !== 'stream.open' || state.created || state.opening) throw Error('分片请求已变更');
   state.opening = true;
   try {
-    const part = await readPart(sender,message.src,message.time,message.future);
+    const part = state.site === 'universal' && message.input ? message.input
+      : await readPart(sender,message.src,message.time,message.future);
     const live = () => tabs.get(tabId) === state || tabs.get(tabId)?.previous === state;
     if (!live()) throw Error('已取消插帧');
     if (!part) return null;
@@ -251,7 +253,22 @@ async function streamRequest(message, sender) {
     const encoding = p.videoCodec === 'av1'
       ? {video_codec:'av1',target_bitrate_mbps:p.av1TargetBitrateMbps,max_bitrate_mbps:p.av1MaxBitrateMbps}
       : {video_codec:'h264',qp:p.qp};
-    const created = await native('fragment',{target_fps:state.fps,duration_seconds:end-start,...encoding,data});
+    // A 59.94/60 fps source cannot be doubled at the normal 60 fps preset.
+    // Only auto-discovered videos promote that preset. An explicit choice in
+    // a site's quality menu always means the exact requested output rate.
+    if (state.site === 'universal' && !state.started && Number.isInteger(part.samples) &&
+        Math.abs(part.samples / (end - start) - 60) < .12) state.fps = 120;
+    let created;
+    for (let attempt = 0; ; attempt++) {
+      if (!live()) throw Error('已取消插帧');
+      try {
+        created = await native('fragment',{target_fps:state.fps,duration_seconds:end-start,...encoding,data});
+        break;
+      } catch (cause) {
+        if (!cause.retryable || cause.code !== 'session_limit' || attempt >= 4) throw cause;
+        await new Promise(resolve => setTimeout(resolve,80 * 2**attempt));
+      }
+    }
     const media = created.manifest?.media;
     if (!live() || media?.output_fps !== state.fps ||
         !(Math.abs(media.duration_seconds - (end-start)) < .002) ||
@@ -262,6 +279,7 @@ async function streamRequest(message, sender) {
       throw Error('分片已取消或输出参数不符');
     }
     state.created = created;
+    state.started = true;
     return {start,end,created};
   } finally {
     state.opening = false;
@@ -277,7 +295,11 @@ async function route(message,sender){
   if (message.type === 'site.set') {
     if (!extensionPage(sender)) throw Error('仅扩展页可修改网站权限');
     const sites = await syncSites(message);
-    if (!message.value) await disablePages(message.key);
+    if (!message.value) {
+      for (const [id,state] of tabs)
+        if (state.stream && state.site === message.key) void stop(id);
+      await disablePages(message.key);
+    }
     return sites;
   }
   if (message.type === 'config.save') {
@@ -368,17 +390,23 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
 });
 chrome.tabs.onRemoved.addListener(tabId=>stop(tabId));
 chrome.tabs.onUpdated?.addListener((tabId,change) => {
-  if (change.status === 'loading' && tabs.get(tabId)?.stream && change.url &&
-      !/^https:\/\/www\.youtube\.com\/watch\?/.test(change.url)) stop(tabId);
+  const state = tabs.get(tabId);
+  if (change.status === 'loading' && state?.stream && change.url &&
+      !(state.site === 'universal' ? isUniversal(change.url) : /^https:\/\/www\.youtube\.com\/watch\?/.test(change.url))) stop(tabId);
 });
 // Chrome dismisses the action popup to show a permission dialog. The
 // extension worker must finish the user's opt-in after that popup is gone.
 chrome.permissions?.onAdded.addListener(({origins = []}) => {
   if (origins.includes(youtubeOrigin)) syncSites({key:'youtube',value:true}).catch(() => {});
+  if (universalOrigins.some(s => origins.includes(s))) syncSites({key:'universal',value:true}).catch(() => {});
 });
 chrome.permissions?.onRemoved.addListener(() => {
-  for (const [id,state] of tabs) if (state.stream) stop(id);
-  syncSites().catch(() => {});
+  syncSites().then(enabled => {
+    for (const [id,state] of tabs) if (state.stream && !enabled[state.site]) stop(id);
+    chrome.tabs.query({}).then(all => {
+      for (const t of all) chrome.tabs.sendMessage(t.id,{type:'modeld.permissions',enabled}).catch(() => {});
+    });
+  }).catch(() => {});
 });
 chrome.runtime.onStartup?.addListener(() => syncSites().catch(() => {}));
 chrome.runtime.onInstalled.addListener(async details=>{

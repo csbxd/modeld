@@ -1,5 +1,5 @@
 import {preferences} from './settings.js';
-import {isYoutube,youtubeOrigin} from './sites.js';
+import {isUniversal,isYoutube,universalOrigins,youtubeOrigin} from './sites.js';
 
 const $ = id => document.getElementById(id);
 const form = $('settings');
@@ -42,6 +42,7 @@ function populate() {
   form.elements.namedItem('codec').value = pref.videoCodec;
   $('auto').checked = pref.autoEnable;
   $('youtube').checked = !!saved.sites?.youtube;
+  $('universal').checked = !!saved.sites?.universal;
   for (const [key, [id]] of Object.entries(numeric)) $(id).value = String(pref[key]);
   original = snapshot();
 }
@@ -90,7 +91,7 @@ function connectionNotice() {
   message('connection', saved.service.configured ? '本机已配置' : '填写服务地址和密钥后保存');
 }
 form.oninput = event => {
-  if (event.target.id === 'youtube') return;
+  if (['youtube','universal'].includes(event.target.id)) return;
   form.querySelectorAll('[aria-invalid]').forEach(element => element.removeAttribute('aria-invalid'));
   if (serviceFields.includes(event.target.id)) {
     if (serviceChanged()) message('connection', '保存后将使用新连接');
@@ -125,7 +126,7 @@ async function load() {
   saved = await send('config.get');
   populate();
   loaded = true;
-  if (saved.sites?.youtube) refresh();
+  if (saved.sites?.youtube || saved.sites?.universal) refresh();
   connectionNotice();
   message('result', '下次开启插帧时生效');
 }
@@ -184,7 +185,25 @@ function siteSwitch(key, origins) {
     try {
       if (value && !(await chrome.permissions.request({origins}))) throw Error('未授权，网站功能保持关闭');
       saved.sites = await send('site.set',{key,value});
-      if (!value) await chrome.permissions.remove({origins});
+      if (!value && !(key === 'youtube' && saved.sites.universal)) {
+        const keepYoutube = key === 'universal' && saved.sites.youtube;
+        await chrome.permissions.remove({origins});
+        // Chrome also removes explicit origins below the revoked wildcard.
+        // Restore only a previously enabled narrow grant, in this click.
+        if (keepYoutube) {
+          const request = {origins:[youtubeOrigin]};
+          try {
+            if (!await chrome.permissions.contains(request) && !await chrome.permissions.request(request))
+              throw Error('请重新开启 YouTube 支持');
+            saved.sites = await send('site.set',{key:'youtube',value:true});
+          } catch {
+            saved.sites.youtube = false;
+            throw Error('已关闭通用插帧，请重新开启 YouTube 支持');
+          } finally {
+            $('youtube').checked = saved.sites.youtube;
+          }
+        }
+      }
       message('result',value ? '已开启，请刷新视频页' : '已关闭','success');
       await refresh();
     } finally {
@@ -193,6 +212,7 @@ function siteSwitch(key, origins) {
   });
 }
 siteSwitch('youtube',[youtubeOrigin]);
+siteSwitch('universal',universalOrigins);
 async function refresh() {
   const request = ++refreshId;
   clearTimeout(refreshTimer);
@@ -200,7 +220,8 @@ async function refresh() {
     const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
     if (request !== refreshId) return;
     current = tab;
-    const supportedSite = isYoutube(tab?.url) && !!saved?.sites?.youtube;
+    const supportedSite = (isYoutube(tab?.url) && saved?.sites?.youtube) ||
+      (isUniversal(tab?.url) && saved?.sites?.universal);
     if (!supportedSite && !/^https:\/\/(?:www|m)\.bilibili\.com\/(?:video|bangumi\/play)\//.test(tab?.url || '')) {
       active = canToggle = false;
       message('status',isYoutube(tab?.url) ? '请在下方开启 YouTube 支持' : '在支持的视频页开启插帧');

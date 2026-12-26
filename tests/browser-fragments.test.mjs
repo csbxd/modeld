@@ -121,11 +121,11 @@ function ebml(id, ...parts) {
   return join(Buffer.from(id, 'hex'), b(128 + body.length), body);
 }
 const segment = b(0x18,0x53,0x80,0x67);
-function webmInit({encrypted, audio, duplicate, duration = true} = {}) {
+function webmInit({encrypted, audio, duplicate, duration = true, nanos = 40000000} = {}) {
   const ebmlHeader = ebml('1a45dfa3', ebml('4282', ascii('webm')));
   const info = ebml('1549a966', ebml('2ad7b1', u32(1000000)));
   const entry = ebml('ae', ebml('d7', b(1)), ebml('83', b(audio ? 2 : 1)), ebml('86', ascii('V_VP9')),
-    ...(duration ? [ebml('23e383', u32(40000000))] : []), ...(encrypted ? [ebml('6d80')] : []));
+    ...(duration ? [ebml('23e383', u32(nanos))] : []), ...(encrypted ? [ebml('6d80')] : []));
   return join(ebmlHeader, segment, b(0x41,0x00), ebml('114d9b74'), info,
     ebml('1654ae6b', entry, ...(duplicate ? [entry] : [])));
 }
@@ -175,6 +175,25 @@ test('WebM excludes encrypted tracks, extra tracks, lacing and non-key clusters'
     p.append(bytes);
     assert.equal(p.received.length, 0);
   }
+});
+
+test('WebM restores quantized CFR durations only when every timestamp follows that cadence', () => {
+  for (const [nanos, frame] of [[33333333,1/30], [16666667,1/60], [16683333,1001/60000]]) {
+    const p = parser('video/webm');
+    const frames = (time, diff) => ebml('1f43b675', ebml('e7',u32(time)),
+      ...Array.from({length:9}, (_, i) => {
+        const pts = Math.round(i * frame * 1000) + (i === 2 ? diff : 0);
+        return ebml('a3', b(129, pts >>> 8, pts, i ? 0 : 128, 1));
+      }));
+    p.append(join(webmInit({nanos}), frames(2000,0), frames(3000,8)));
+    assert.equal(p.received[0].end, 2 + 9 * frame);
+    assert.ok(Math.abs(p.received[1].end - (3 + Math.round(8 * frame * 1000) / 1000 + frame)) < 1e-9);
+  }
+  // Opposite one-tick errors cannot both come from rounding one clock.
+  const irregular = parser('video/webm');
+  irregular.append(join(webmInit(), ebml('1f43b675', ebml('e7', b(0)),
+    ...[0, 39, 81].map(pts => ebml('a3', b(129, 0, pts, pts ? 0 : 128, 1))))));
+  assert.equal(irregular.received[0].end, .121);
 });
 
 const lookahead = globalThis.modeldFragmentLookahead;
@@ -228,6 +247,10 @@ test('lookahead falls back unchanged across source, time, track, offset or sampl
   assert.equal(lookahead(first,{...second,offset:3}), first.data);
   assert.equal(lookahead(first,{...second,start:0}), first.data);
   assert.equal(lookahead(first,{...second,data:second.data.slice()}), first.data);
+  // The presentation timestamps touch, but decode order overlaps by a tick.
+  p.append(part({time:5079, cts:[1,1]}));
+  assert.equal(p.received.at(-1).start, first.end);
+  assert.equal(lookahead(first,p.received.at(-1)), first.data);
   const alternate = mp4Init();
   alternate[11] ^= 1;
   p.append(join(alternate,next));
@@ -253,4 +276,19 @@ test('the 16 MiB fragment limit includes lookahead bytes and both container head
   }
   assert.equal(p.received.length,2);
   assert.equal(lookahead(...p.received),p.received[0].data);
+});
+
+test('VFR reorder delay accepts a nearby next PTS only with consecutive decode time', () => {
+  for (const [time,shift,accepted] of [[5080,17,true],[5081,17,false],[5080,-17,false],[5080,101,false]]) {
+    const p = parser();
+    p.append(join(mp4Init({codec:'avc1'}),part(),part({time,cts:[shift,shift]})));
+    const [a,b] = p.received;
+    const adjusted = lookahead(a,b);
+    assert.equal(adjusted !== a.data, accepted);
+    if (accepted) {
+      const verify = parser();
+      assert(verify.append(adjusted));
+      assert.equal(verify.received[1].start,b.start);
+    }
+  }
 });

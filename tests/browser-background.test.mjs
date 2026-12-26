@@ -17,9 +17,12 @@ async function worker() {
         const {id, action} = request;
         if (action === state.throwOn) throw Error('Post failed');
         if (action === state.hold) return;
-        const result = action === 'open' ? {
+        const result = action === 'fragment_support' ? {max_bytes:16<<20} :
+          action === 'open' || action === 'fragment' ? {
           id: 'session' + id,
-          manifest: {media: {output_fps: state.actual ?? request.target_fps, segment_count: 8}},
+          mime_type:'video/mp4; codecs="av01.0.09M.08"',
+          manifest: {media: {output_fps: state.actual ?? request.target_fps, segment_count: 8,
+            duration_seconds:request.duration_seconds}},
           av1_vbr: {target_bps: 12e6, max_bps: 18e6}
         } : action === 'config_get' || action === 'config_save' ? {configured:true} : {};
         const response = action === state.failOn ? {id, ok:false, error:{message:'Host refused'}}
@@ -62,7 +65,11 @@ async function worker() {
   const popup = (type, values = {}) => new Promise(resolve => {
     chrome.runtime.onMessage.handler({type, ...values}, {url:'chrome-extension://test/popup.html'}, resolve);
   });
-  return {send, popup, state, targets, messages, badges, ports, stored, get port() {return ports.at(-1);}};
+  const site = (type,values = {},run = 'run1',documentId = 'movie') => new Promise(resolve => {
+    chrome.runtime.onMessage.handler({type:'stream.' + type,run,...values},
+      {frameId:0,url:'https://watch.example.org/',tab:{id:23},documentId}, resolve);
+  });
+  return {send, site, popup, state, targets, messages, badges, ports, stored, get port() {return ports.at(-1);}};
 }
 
 test('background sends the exact target FPS, AV1 rates and source, and uses the sender document', async () => {
@@ -359,4 +366,54 @@ test('partial media messages block idle teardown after the tab closes', async t 
   assert.deepEqual((await transfer).value, {base64:'YWJjZA==',bytes:4});
   t.mock.timers.tick(15000);
   assert.equal(w.port.disconnects, 1);
+});
+
+test('opted-in generic playback keeps native audio, promotes a 60 fps source and drops stale ownership',async()=>{
+  const w=await worker();
+  const input={start:2,end:4,samples:120,data:'A'.repeat(96)};
+  assert.equal((await w.site('begin',{fps:60})).ok,false);
+  w.stored.sites={universal:true};
+  chrome.permissions={async contains(){return true;}};
+  assert((await w.site('begin',{fps:60})).ok);
+  const r=await w.site('open',{input});
+  assert(r.ok);
+  const call=w.messages.find(m=>m.action==='fragment');
+  assert.equal(call.target_fps,120);
+  assert.equal(call.duration_seconds,2);
+  assert.equal(call.data,input.data);
+  for(const key of ['src','url','headers','video','audio','user_agent']) assert(!(key in call));
+  assert.equal((await w.site('release',{session:r.value.created.id},'run1','previous')).ok,false);
+  assert((await w.site('release',{session:r.value.created.id})).ok);
+  assert((await w.site('show')).ok);
+  assert.equal(w.badges.at(-1),'120');
+  assert((await w.site('stop')).ok);
+  assert.equal(w.messages.filter(m=>m.action==='close').length,1);
+  assert.equal(w.badges.at(-1),'');
+});
+
+test('a failed replacement cannot destroy the prior video window or restart a canceled one',async()=>{
+  const w=await worker();
+  w.stored.sites={universal:true};
+  chrome.permissions={async contains(){return true;}};
+  const input={start:0,end:5,data:'A'.repeat(4096)};
+  await w.site('begin',{fps:60});
+  const first=(await w.site('open',{input})).value.created;
+  await w.site('show');
+  await w.site('begin',{fps:120,replace:'run1'},'run2');
+  w.state.failOn='fragment';
+  assert.equal((await w.site('open',{input},'run2')).ok,false);
+  await w.site('stop',{},'run2');
+  assert.equal(w.badges.at(-1),'60');
+  assert(!w.messages.some(m=>m.action==='close'));
+  assert((await w.site('release',{session:first.id})).ok);
+  await w.site('begin',{fps:120,replace:'run1'},'run3');
+  w.state.failOn=null;w.state.hold='fragment';
+  const request=w.site('open',{input},'run3');
+  await new Promise(resolve=>setImmediate(resolve));
+  const id=w.messages.at(-1).id;
+  await w.site('stop',{},'run3');
+  w.port.onMessage.handler({id,ok:true,result:{id:'canceled'}});
+  assert.equal((await request).ok,false);
+  assert.deepEqual(w.messages.filter(m=>m.action==='close').map(m=>m.session),[first.id,'canceled']);
+  await w.site('stop');
 });

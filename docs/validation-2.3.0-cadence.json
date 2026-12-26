@@ -1,0 +1,103 @@
+{
+  "scope": "Generated video-only material. Local FFmpeg demux, source decoding, timestamp normalization, and production 120 fps interpolation window selection. No GPU, network playback or display timing measured. Each independent window may include one extra physical sample for lookahead while the logical duration remains unchanged.",
+  "libraries": {
+    "libavformat": "62.12.104",
+    "libavcodec": "62.28.104"
+  },
+  "direct": {
+    "windows": 49,
+    "samples": 7125,
+    "lookaheadWindows": 37,
+    "lookaheadHeldFrames": 0,
+    "maxNominalPtsErrorSeconds": 0.0,
+    "offGridSamples": 0
+  },
+  "ordinaryMse": {
+    "windows": 68,
+    "samples": 6344,
+    "lookaheadWindows": 68,
+    "lookaheadHeldFrames": 0,
+    "maxNominalPtsErrorSeconds": 2.2204460492503e-15,
+    "offGridSamples": 0
+  },
+  "highDtsMse": {
+    "windows": 48,
+    "samples": 4544,
+    "lookaheadWindows": 48,
+    "lookaheadHeldFrames": 0,
+    "maxNominalPtsErrorSeconds": 5.5879301186224e-11,
+    "offGridSamples": 0
+  },
+  "timeShiftSeconds": 480000,
+  "total": {
+    "windows": 165,
+    "samples": 18013,
+    "lookaheadWindows": 153,
+    "lookaheadHeldFrames": 0,
+    "maxNominalPtsErrorSeconds": 5.5879301186224e-11,
+    "offGridSamples": 0
+  },
+  "seek": {
+    "scope": "av_seek_frame backwards to the last two-second render chunk on windows over 2.01s",
+    "cases": 65,
+    "passed": 65
+  },
+  "webm59_94": {
+    "comparison": "Absolute time on millisecond ticks is recovered before subtracting a fractional GOP start.",
+    "before": {
+      "fps": 59.940063091483,
+      "average": 59.940063091483,
+      "cadence": 59.94005994006,
+      "tick": 0.001,
+      "start": 1.502,
+      "ffmpeg_start": 1.502,
+      "duration": 1.500683333,
+      "samples": 90.0,
+      "decoded": 91.0,
+      "first_time": 0.0,
+      "last_time": 1.5015,
+      "max_error": 0.00098333333333334,
+      "offgrid": 41.0,
+      "output": 180.0,
+      "original": 49.0,
+      "inferred": 131.0,
+      "held": 0.0,
+      "next_time": 1.5015
+    },
+    "after": {
+      "fps": 59.940063091483,
+      "average": 59.940063091483,
+      "cadence": 59.94005994006,
+      "tick": 0.001,
+      "start": 1.502,
+      "ffmpeg_start": 1.502,
+      "duration": 1.500683333,
+      "samples": 90.0,
+      "decoded": 91.0,
+      "first_time": 0.0,
+      "last_time": 1.5015,
+      "max_error": 2.2204460492503e-16,
+      "offgrid": 0.0,
+      "output": 180.0,
+      "original": 90.0,
+      "inferred": 90.0,
+      "held": 0.0,
+      "next_time": 1.5015
+    }
+  },
+  "finalWindowPolicy": "The last logical frame at file EOF is held when a following original image does not exist. Held-frame counts exclude windows with no next image.",
+  "codecs": [
+    "H.264",
+    "AV1",
+    "VP9"
+  ],
+  "nominalRates": [
+    23.976,
+    25.0,
+    29.97,
+    30.0,
+    40.0,
+    59.94,
+    60.0
+  ]
+}

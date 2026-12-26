@@ -4,6 +4,7 @@
   if (globalThis.__modeldWindows) return;
   globalThis.__modeldWindows = true;
   const youtube = location.hostname === 'www.youtube.com';
+  if (!youtube && !globalThis.modeldUniversal) return;
   const currentVideo = () => document.querySelector('#movie_player video.html5-main-video');
   const route = () => location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null;
   const delay = ms => new Promise(resolve => setTimeout(resolve,ms));
@@ -26,7 +27,7 @@
     }
     return t;
   }
-  let player, staging, detector, disabled = false, epoch = 0;
+  let player, staging, detector, dismissed, disabled = false, epoch = 0;
   let error = '';
   const menu = youtube ? globalThis.modeldQualityMenu(select, restore) : null;
   function state() {
@@ -36,7 +37,8 @@
     return {
       phase:staging ? 'opening' : !player ? 'off' : visible ? 'on' : 'buffering',
       fps:next?.fps || 0, error,
-      detail:player && !visible ? '等待同步，继续显示原画质' : '',
+      detail:player && !visible ? '等待同步，继续显示原画质'
+        : !youtube && !next && !error ? '正在识别播放中的主视频' : '',
       ahead:v ? Math.max(0,bufferedEnd(v,clock.currentTime)-clock.currentTime) : 0,
       rate:clock?.playbackRate,frames:stats?.totalVideoFrames,dropped:stats?.droppedVideoFrames
     };
@@ -151,7 +153,7 @@
             chunks.push(btoa(String.fromCharCode(...part.data.subarray(i,i+0x6000))));
           data = chunks.join('');
         }
-        input = {start:part.start,end:part.end,data};
+        input = {start:part.start,end:part.end,data,samples:part.samples};
       }
       return this.call('open',{time,future,src:this.direct ? null : this.src,input});
     }
@@ -173,6 +175,10 @@
     async appendWindow(part, requested, generation) {
       const {created:{id:session,manifest:{media},mime_type:mime},start,end} = part;
       const input = this.clock;
+      if (!youtube && this.fps !== media.output_fps) {
+        this.fps = media.output_fps;
+        render();
+      }
       if (!MediaSource.isTypeSupported(mime)) throw Error('浏览器不支持当前插帧编码，请在小窗更改');
       if (input.videoWidth !== media.width || input.videoHeight !== media.height)
         throw Error('原片清晰度已变化，请重新选择插帧');
@@ -282,7 +288,16 @@
   }
   async function toggle() {
     if (disabled) return;
-    if (player || staging) {detector?.dismiss();stop();return;}
+    if (player || staging) {
+      const v = (player || staging).clock;
+      dismissed = {v,src:v.currentSrc};
+      detector?.dismiss();stop();return;
+    }
+    if (detector && !detector.current()) {
+      const prior = dismissed?.v;
+      await detector.resume(prior && prior.currentSrc === dismissed.src ? prior : detector.candidate());
+      return;
+    }
     const n = epoch;
     try {
       const pref = await send('preferences.get');
@@ -300,6 +315,9 @@
   function disable() {
     disabled = true;
     document.dispatchEvent(new Event('modeld.release-media'));
+    if (!youtube) for (const frame of document.querySelectorAll('iframe,frame')) {
+      try {frame.contentDocument?.dispatchEvent(new Event('modeld.release-media'));} catch {}
+    }
     clearInterval(timer);
     events.abort();
     detector?.stop();
@@ -309,6 +327,7 @@
     delete globalThis.__modeldWindows;
   }
   function receive(msg,sender,reply) {
+    if (msg.type === 'modeld.permissions' && !msg.enabled?.[youtube?'youtube':'universal']) return disable();
     if (msg.type === 'modeld.status') reply(state());
     if (msg.type === 'modeld.toggle') {toggle();reply({ok:true});}
     if (msg.type === 'modeld.disable') {disable();reply({ok:true});}
@@ -328,5 +347,15 @@
     document.addEventListener('yt-navigate-finish',check,options);
     document.addEventListener('yt-page-data-updated',check,options);
     menu.mount();
+  } else {
+    detector = globalThis.modeldUniversal(async (v,{signal}) => {
+      const pref = await send('preferences.get');
+      if (disabled || signal.aborted) return false;
+      dismissed = null;
+      return select(pref.targetFps,v);
+    }, v => {
+      if (player?.clock === v || staging?.clock === v) stop();
+    });
+    detector.mount();
   }
 })();

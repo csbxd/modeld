@@ -80,10 +80,19 @@ async function native(action, values = {}) {
 const extensionPage=sender=>sender.url?.startsWith(chrome.runtime.getURL(''));
 async function page(sender,operation,parameters){
   const target={tabId:sender.tab.id,...(sender.documentId?{documentIds:[sender.documentId]}:{})};
-  await chrome.scripting.executeScript({target,world:'MAIN',files:['page.js']});
+  const dash = operation === 'dash';
+  if (!dash || parameters.op === 'start')
+    await chrome.scripting.executeScript({target,world:'MAIN',files:[dash ? 'dash.js' : 'page.js']});
   const result=await chrome.scripting.executeScript({target,world:'MAIN',
     func:async(operation,parameters)=>{
-      try{return {ok:true,value:await window[Symbol.for('org.csbxd.modeld.page.v2_2_2')][operation](parameters)};}
+      try{
+        if (operation === 'dash') {
+          const dispatch = window[Symbol.for('org.csbxd.modeld.dash.1')];
+          if (!dispatch && parameters.op === 'restore') return {ok:true};
+          return {ok:true,value:await dispatch(parameters.op,parameters)};
+        }
+        return {ok:true,value:await window[Symbol.for('org.csbxd.modeld.page.v2_2_2')][operation](parameters)};
+      }
       catch(error){return {ok:false,error:error.message};}
     },args:[operation,parameters??null]});
   const value=result[0]?.result;
@@ -102,7 +111,7 @@ function badge(tabId, state) {
   const fps = state?.shown || 0;
   const text = !state ? '' : fps ? String(fps) : '…';
   const title = !state ? 'RIFE 插帧' : fps ? '插帧画面已显示 · ' + fps + ' FPS'
-    : state.waiting ? '正在同步，当前显示原画质' : '正在准备插帧，当前显示原画质';
+    : state.waiting ? '正在同步或缓冲' : '正在准备插帧，当前显示原画质';
   chrome.action.setBadgeText({tabId,text}).catch(() => {});
   if (state) chrome.action.setBadgeBackgroundColor({tabId,color:fps ? '#087b61' : '#a65d05'})?.catch(() => {});
   chrome.action.setTitle?.({tabId,title})?.catch(() => {});
@@ -351,6 +360,7 @@ async function route(message,sender){
     const local=await chrome.storage.local.get('preferences');
     return preferences(local.preferences);
   }
+  if(message.type==='page.dash')return page(sender,'dash',message.value);
   if(message.type==='page.probe')return {identity:(await page(sender,'probe',{nativeClock:true})).identity};
   if(message.type==='page.takeover')return page(sender,'takeover',message.value);
   if(message.type==='page.restore')return page(sender,'restore');
@@ -441,6 +451,6 @@ chrome.runtime.onInstalled.addListener(async details=>{
   const existing=await chrome.tabs.query({url:['https://www.bilibili.com/video/*','https://www.bilibili.com/bangumi/play/*','https://m.bilibili.com/video/*']});
   await Promise.allSettled(existing.map(async tab=>{
     if(details?.reason==='update')await page({tab},'migrate').catch(()=>{});
-    await chrome.scripting.executeScript({target:{tabId:tab.id},files:['quality.js','surface.js','content.js']});
+    await chrome.scripting.executeScript({target:{tabId:tab.id},files:['quality.js','content.js']});
   }));
 });

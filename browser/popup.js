@@ -242,6 +242,8 @@ function describePlayback(state) {
   const {phase,detail,error} = state;
   // A live lease, a requested FPS or a queued replacement can coexist with
   // the native picture. Only the currently visible picture confirms success.
+  if (state.dash && phase === 'buffering')
+    return playbackStatus(state.fps + ' FPS · 插帧缓冲中','waiting',detail || '',state);
   if (state.effective === true && phase !== 'off' && phase) {
     const visible = positive(state.visibleFps) ? state.visibleFps : null;
     const output = positive(state.outputFps) && (!visible || Math.round(state.outputFps) === visible)

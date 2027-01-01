@@ -26,7 +26,6 @@
       ],
       "js": [
         "quality.js",
-        "surface.js",
         "content.js"
       ],
       "run_at": "document_idle"

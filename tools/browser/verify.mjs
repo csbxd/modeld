@@ -40,6 +40,7 @@ function snapshot() {
     state: menu?.dataset.modeldState, error: menu?.dataset.modeldError,
     fps: Number(menu?.querySelector('[data-modeld-fps][aria-checked="true"]')?.dataset.modeldFps || 0),
     options: [...document.querySelectorAll('[data-modeld-fps]')].map(el => el.dataset.modeldFps),
+    dashVideo:!!window[Symbol.for('org.csbxd.modeld.dash.1')]?.active?.(),
     externalToolbar: !!document.querySelector('#modeld-browser'),
     picture: picture && {visible:output.style.opacity === '1', width:picture.videoWidth, height:picture.videoHeight,
       muted:picture.muted, ready:picture.readyState, driftMs:Math.round((picture.currentTime - v.currentTime)*1000)},
@@ -107,13 +108,11 @@ try {
       const state = await evaluate(snapshot);
       if (state.error) throw Error(state.error);
       return state.state === 'on' && state.fps === fps && state.media.ready >= 3 &&
-        state.picture?.visible && state.picture.ready >= 3 && state;
+        state.dashVideo && !state.picture && state;
     }, fps + ' FPS playback');
     check.switchMs = Math.round(performance.now() - started);
     assert(check.active.sameVideo && check.active.sameSource && check.active.originalDash);
-    assert(check.active.picture.muted && Math.abs(check.active.picture.driftMs) < 100 * rate);
-    assert.equal(check.active.picture.width, check.active.media.width);
-    assert.equal(check.active.picture.height, check.active.media.height);
+    assert(check.active.dashVideo && !check.active.picture);
     assert.equal(check.active.media.rate, rate);
     assert.equal(check.active.media.muted, true);
     assert.equal(check.active.media.volume, 0.37);
@@ -133,7 +132,7 @@ try {
     await sleep(2200);
     check.steady = await evaluate(snapshot);
     const stableTime = check.steady.media.time - check.playing.media.time;
-    assert(stableTime > 1.8 * rate && check.steady.picture?.visible, 'interpolated picture must stay visible');
+    assert(stableTime > 1.8 * rate && check.steady.dashVideo && !check.steady.picture, 'interpolated picture must stay visible');
     assert(check.steady.media.frames - check.playing.media.frames >= stableTime * fps * 0.9, 'insufficient frame count');
   }
   report.switchEvents = await evaluate(() => window.__modeldProbe.changes.slice());
@@ -146,7 +145,7 @@ try {
   report.seek = await until(async () => {
     const state = await evaluate(snapshot);
     return Math.abs(state.media.time - position) < 0.2 && state.media.ready >= 3 &&
-      state.picture?.visible && Math.abs(state.picture.driftMs) < 65 && state;
+      state.dashVideo && !state.picture && state;
   }, 'native seek');
   assert.equal(report.seek.media.paused, true);
   const nativeSelector = nativeQuality === undefined ? '[data-value].bpx-state-active'
@@ -154,7 +153,7 @@ try {
   await clickMenu('.bpx-player-ctrl-quality-menu ' + nativeSelector);
   report.restored = await until(async () => {
     const state = await evaluate(snapshot);
-    return state.state === 'off' && !state.picture && state.originalDash && state.media.ready >= 3 &&
+    return state.state === 'off' && !state.dashVideo && !state.picture && state.originalDash && state.media.ready >= 3 &&
       (nativeQuality === undefined || state.nativeQuality === nativeQuality) && state;
   }, 'original source restored');
   assert(report.restored.sameVideo);

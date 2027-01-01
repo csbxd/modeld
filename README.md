@@ -41,6 +41,23 @@ emerge --ask www-plugins/modeld-browser::gentoo-cs media-plugins/mpv-modeld::gen
 
 将 `/usr/lib64/mpv/scripts/modeld.so` 链接到 `~/.config/mpv/scripts/modeld.so`，重开 mpv。先升级 GPU 服务端，再升级播放端。2.1 的连接配置可继续使用，120 FPS 需要 2.2 或以上版本。
 
+### 指定服务端 GPU
+
+服务端只通过环境变量 `CUDA_VISIBLE_DEVICES` 选卡。未设置时沿用 CUDA 默认的第 0 张卡。每个进程只使用第一张可见卡，RIFE 推理和 NVENC 编码共用这张卡。
+
+运行 `nvidia-smi -L` 查看编号和 UUID。多卡主机建议使用完整的 `GPU-…` UUID，避免增减显卡后编号改变。临时按编号启动的示例为 `CUDA_VISIBLE_DEVICES=1 modeld --config /etc/modeld/server.json`。
+
+使用 systemd 时，运行 `sudo systemctl edit modeld.service`，将下面的示例 UUID 替换为目标卡的 UUID。
+
+```ini
+[Service]
+Environment="CUDA_VISIBLE_DEVICES=GPU-01234567-89ab-cdef-0123-456789abcdef"
+```
+
+使用 OpenRC 时，在 `/etc/conf.d/modeld` 中写入 `export CUDA_VISIBLE_DEVICES=1`，也可将 `1` 换成 UUID。
+
+重启 `modeld` 后，在启动日志中核对显卡型号、UUID 和 PCI 地址。空值、无效编号或找不到目标卡会导致启动失败。`--check-config` 只检查配置文件和凭据，实际选卡在启动服务时完成。
+
 ## 管理
 
 ```sh

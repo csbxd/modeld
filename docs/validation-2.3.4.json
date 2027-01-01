@@ -1,0 +1,35 @@
+{
+  "version": "2.3.4",
+  "date": "2027-01-01",
+  "server": {
+    "hardware": "2 x NVIDIA GeForce RTX 4080 SUPER",
+    "driver": "620.85.02",
+    "build": "Release with native CUDA, TensorRT-RTX and NVENC",
+    "method": "Start a separate loopback server per CUDA_VISIBLE_DEVICES value and compare the GPU UUID in the startup log with nvidia-smi compute process placement by PID at warmup and after rendering.",
+    "selections": ["full UUID of GPU 1", "1", "1,0"],
+    "only_gpu_1_used_in_all_cases": true,
+    "gpu_log_records_per_process": 1,
+    "startup_failures": ["empty string", "-1", "1garbage", "4294967297", "GPU-", "9999", "nonexistent all-zero GPU UUID"],
+    "offline_config_check_passed_with_hidden_devices": true
+  },
+  "render": {
+    "endpoint": "/api/v2/browser/fragments",
+    "input": "One second of video-only H.264 testsrc2, 320x180 at 30 fps",
+    "target_fps": 60,
+    "h264_decoded_frames_per_selection": 60,
+    "av1_decoded_frames_after_idle_cleanup_with_uuid": 60,
+    "interpolated_frames_per_render": 29,
+    "uuid_process_memory_mib": {
+      "after_warmup": 318,
+      "after_h264": 424,
+      "after_idle": 364,
+      "after_av1": 424
+    }
+  },
+  "tests_passed": {
+    "rust": 14,
+    "clippy_with_warnings_denied": true,
+    "ctest_protocol": 1,
+    "node": 166
+  }
+}

@@ -16,9 +16,38 @@
 #include <stdexcept>
 #include <unistd.h>
 namespace {
+// CUDA applies CUDA_VISIBLE_DEVICES before enumeration. Never pass a physical
+// index from the environment to an API expecting a process-local ordinal.
+constexpr int first_visible_device = 0;
+
+std::string gpu_uuid(const cudaUUID_t &uuid) {
+    constexpr char hex[] = "0123456789abcdef";
+    std::string result = "GPU-";
+    for (size_t i = 0; i < sizeof(uuid.bytes); ++i) {
+        if (i == 4 || i == 6 || i == 8 || i == 10)
+            result += '-';
+        const auto byte = static_cast<unsigned char>(uuid.bytes[i]);
+        result += hex[byte >> 4];
+        result += hex[byte & 15];
+    }
+    return result;
+}
 void cu(cudaError_t code) {
     if (code != cudaSuccess)
         throw std::runtime_error(std::string("CUDA: ") + cudaGetErrorString(code));
+}
+const cudaDeviceProp &gpu_properties() {
+    // Every profile in this process shares one GPU. Report it once at warmup.
+    static const auto properties = [] {
+        cudaDeviceProp prop{};
+        cu(cudaGetDeviceProperties(&prop, first_visible_device));
+        char pci[32]{};
+        cu(cudaDeviceGetPCIBusId(pci, sizeof(pci), first_visible_device));
+        std::cerr << "[modeld] GPU: " << prop.name << ", " << gpu_uuid(prop.uuid) << ", PCI " << pci
+                  << '\n';
+        return prop;
+    }();
+    return properties;
 }
 struct Logger : nvinfer1::ILogger {
     void log(Severity severity, const char *msg) noexcept override {
@@ -456,6 +485,13 @@ struct Rife::Impl {
     }
 };
 Logger Rife::Impl::logger;
+void Rife::activate_device() {
+    const auto status = cudaSetDevice(first_visible_device);
+    if (status != cudaSuccess)
+        throw std::runtime_error(std::string("Cannot activate the first visible CUDA GPU "
+                                             "(check CUDA_VISIBLE_DEVICES): ") +
+                                 cudaGetErrorString(status));
+}
 Rife::Rife(const std::filesystem::path &model, const std::filesystem::path &directory, int w, int h,
            std::shared_ptr<Workspace> workspace)
     : impl(std::make_unique<Impl>(w, h)) {
@@ -463,7 +499,7 @@ Rife::Rife(const std::filesystem::path &model, const std::filesystem::path &dire
     if (!supported_dimensions(w, h))
         throw std::runtime_error(
             "Supported native dimensions: even sizes, long side <= 1920, short side <= 1080");
-    cu(cudaSetDevice(0));
+    activate_device();
     auto bytes = read(model);
     const auto fingerprint = hash(bytes);
     if (fingerprint != "990ceae958e3da49a112125fa2ba3d1bcc361e97012e609492e37f33527d7955")
@@ -471,8 +507,7 @@ Rife::Rife(const std::filesystem::path &model, const std::filesystem::path &dire
             "Configured weights do not match the pinned RIFE 4.26 Heavy FP32 model");
     int driver = 0;
     cu(cudaDriverGetVersion(&driver));
-    cudaDeviceProp prop{};
-    cu(cudaGetDeviceProperties(&prop, 0));
+    const auto &prop = gpu_properties();
     std::filesystem::create_directories(directory);
     auto key = fingerprint + "-" + std::to_string(w) + "x" + std::to_string(h) +
                "-fp32-no-tf32-sparse2-rtx171116-sm" + std::to_string(prop.major) +
@@ -621,13 +656,13 @@ int Rife::height() const {
     return impl->h;
 }
 void Rife::trim() {
-    cu(cudaSetDevice(0));
+    activate_device();
     for (auto &s : impl->slots)
         s.storage->trim();
 }
 void Rife::enqueue(int slot, const Image &a, const Image &b, float t, uint8_t *y, uint8_t *uv,
                    int yp, int uvp) {
-    cu(cudaSetDevice(0));
+    activate_device();
     if (a.width != impl->w || a.height != impl->h || b.width != impl->w || b.height != impl->h ||
         a.rgb.size() != static_cast<size_t>(impl->w) * impl->h * 3 || a.rgb.size() != b.rgb.size())
         throw std::runtime_error("RIFE image shape mismatch");

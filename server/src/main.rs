@@ -26,6 +26,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if std::env::args().nth(1).as_deref() == Some("--help") {
         println!("modeld [--config /etc/modeld/server.json] | --check-config FILE | --version");
+        println!("CUDA_VISIBLE_DEVICES=<GPU UUID or index> selects one GPU for RIFE and NVENC.");
         return Ok(());
     }
     let config: config::Config = serde_json::from_slice(&std::fs::read(config_path()?)?)?;
@@ -42,6 +43,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             serde_json::json!({"status":"valid","protocol":modeld_protocol::VERSION})
         );
         return Ok(());
+    }
+    if let Some(visible) = std::env::var_os("CUDA_VISIBLE_DEVICES") {
+        config::validate_gpu_selection(visible.to_str().unwrap_or_default())?;
     }
     let backend = native::Backend::new(
         &config.inference.model_file,

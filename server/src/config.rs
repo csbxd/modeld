@@ -2,6 +2,34 @@ use crate::error::{ApiError, Result};
 use serde::{Deserialize, Serialize};
 use std::{net::SocketAddr, path::PathBuf};
 
+// CUDA can silently accept a numeric prefix (e.g. "1x") or truncate an
+// overflowing index. Check the first entry we use, leaving enumeration,
+// UUID uniqueness and any inherited visibility list to the driver.
+pub fn validate_gpu_selection(visible: &str) -> Result<()> {
+    let first = visible.split(',').next().unwrap_or_default();
+    let valid = if let Some(id) = first.strip_prefix("GPU-") {
+        // CUDA accepts an unambiguous prefix of a canonical GPU UUID.
+        (1..=36).contains(&id.len())
+            && id.bytes().enumerate().all(|(i, b)| match i {
+                8 | 13 | 18 | 23 => b == b'-',
+                _ => b.is_ascii_hexdigit(),
+            })
+    } else if first.starts_with("MIG-") {
+        // MIG identifier formats depend on the driver.
+        true
+    } else {
+        first.bytes().all(|b| b.is_ascii_digit()) && first.parse::<i32>().is_ok()
+    };
+    if !valid {
+        return Err(ApiError::new(
+            500,
+            "invalid_config",
+            "CUDA_VISIBLE_DEVICES must start with a GPU UUID or a non-negative GPU index",
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -166,6 +194,33 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn gpu_selection_checks_the_first_visible_identifier() {
+        for value in [
+            "0",
+            "12",
+            "1,0",
+            "GPU-0123abcd",
+            "GPU-01234567-89ab-cdef-0123-456789abcdef",
+        ] {
+            assert!(validate_gpu_selection(value).is_ok(), "{value}");
+        }
+        for value in [
+            "",
+            ",1",
+            "-1",
+            "1x",
+            "0x1",
+            "4294967297",
+            "GPU-",
+            "GPU-012345678",
+            "GPU-01234567-89ab-cdef-0123-456789abcdef0",
+        ] {
+            let err = validate_gpu_selection(value).unwrap_err();
+            assert!(err.message.contains("CUDA_VISIBLE_DEVICES"), "{value}");
+        }
+    }
+
     #[test]
     fn configuration_is_strict_and_bounded() {
         let value = serde_json::json!({"listen":"127.0.0.1:8765","token_file":"/private/token",

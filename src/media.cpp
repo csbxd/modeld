@@ -1,8 +1,6 @@
 #include "modeld/media.hpp"
 #include "modeld/core.hpp"
 #include "modeld/fmp4.hpp"
-#include <cuda.h>
-#include <cuda_runtime_api.h>
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -777,15 +775,12 @@ struct MediaStream::Impl {
             std::cerr << "; source " << source_index + 1 << '/' << sources.size() << '\n';
     }
     void prepare_encoder() {
+        Rife::activate_device();
         avcodec_free_context(&encoder);
         if (!device) {
-            auto cuda_status = cudaSetDevice(0);
-            if (cuda_status != cudaSuccess)
-                throw Error(500, std::string("Activate inference CUDA context: ") +
-                                     cudaGetErrorString(cuda_status));
             // Share TensorRT's active context without changing its scheduling flags
             // or transferring context ownership to FFmpeg.
-            int r = av_hwdevice_ctx_create(&device, AV_HWDEVICE_TYPE_CUDA, "0", nullptr,
+            int r = av_hwdevice_ctx_create(&device, AV_HWDEVICE_TYPE_CUDA, nullptr, nullptr,
                                            AV_CUDA_USE_CURRENT_CONTEXT);
             avcheck(r, "Create CUDA video device");
             frames = av_hwframe_ctx_alloc(device);

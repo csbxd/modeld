@@ -18,6 +18,8 @@ class Rife {
     std::unique_ptr<Impl> impl;
 
   public:
+    // Bind this thread to the same visible CUDA device for RIFE and NVENC.
+    static void activate_device();
     // One completion event per pending output, independent of model execution contexts.
     static constexpr int queue_depth = 5;
     // Profiles may share a workspace only if construction and inference are

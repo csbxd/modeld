@@ -4,11 +4,11 @@ import {setImmediate} from 'node:timers/promises';
 import {test} from 'node:test';
 import vm from 'node:vm';
 
-function playback({bufferSeconds = 12, backSeconds = 60, mediaDuration = 6, metadata = {}} = {}) {
+function playback({dash = false, bufferSeconds = 12, backSeconds = 60, mediaDuration = 6, metadata = {}} = {}) {
   const requests = [], intervals = new Map();
   const state = {removals: [], changes: [], ranges: [], ends: 0, reopens: 0, opens: 0, restores: 0, takeovers: 0, targets: [], revoked: [], calls: []};
   const video = Object.assign(new EventTarget(), {
-    currentTime: 0, paused: true, isConnected: true, playbackRate: 1,
+    currentTime: 0, paused: true, isConnected: true, playbackRate: 1, parentElement: dash ? {} : null,
     buffered: {
       get length() {return state.ranges.length;},
       start: index => state.ranges[index][0],
@@ -92,7 +92,7 @@ function playback({bufferSeconds = 12, backSeconds = 60, mediaDuration = 6, meta
           if (message.replace && state.full) return {ok:false, code:'session_limit', error:'All slots occupied'};
           await state.holdOpen;
           return reply({preferences: {...preferences, videoCodec:state.codec},
-            source: {identity: state.identity}, created: {
+            source: {identity: state.identity, nativeClock: dash}, created: {
             id:'session' + state.opens,
             mime_type: state.mime?.(message.targetFps) ?? 'video/mp4',
             manifest: {media: {...metadata, ...state.extra?.(message.targetFps),
@@ -104,6 +104,19 @@ function playback({bufferSeconds = 12, backSeconds = 60, mediaDuration = 6, meta
           return state.rejectCommit ? {ok:false, error:'Rejected'} : reply(null);
         case 'session.stop': await state.holdClose; return reply(null);
         case 'session.pause': return state.failLease ? {ok: false, error: 'Temporary lease failure'} : reply(null);
+        case 'page.probe': return reply({identity:state.identity});
+        case 'page.dash': {
+          const args = message.value;
+          if (args.op === 'start') {
+            video.readyState = 4;
+            state.ranges = [[args.cut,args.end]];
+          }
+          if (args.op === 'range')
+            return reply({end:Math.max(video.currentTime,state.ranges[0][1]),target:12});
+          if (args.op === 'append') state.ranges[0][1] = 2 * Buffer.from(args.part,'base64')[0];
+          if (args.op === 'restore') state.restores++;
+          return reply(true);
+        }
         case 'page.restore': state.restores++; return reply(null);
         case 'page.takeover':
           state.takeovers++;
@@ -914,4 +927,39 @@ test('a late failure on the old connection cannot retire the source reused by th
   assert.equal(state.phase, 'on');
   assert.equal(state.fps, 120);
   assert(state.calls.some(c => c.type === 'media.segment' && c.session === 'session2' && c.index === 3));
+});
+
+test('Bilibili uses native waiting at 3x, fills a video gap in order and follows explicit seeks',async()=>{
+  const {state,video,requests,flush,intervals}=playback({dash:true,mediaDuration:80,bufferSeconds:4});
+  state.clock=0;
+  video.src='blob:native';
+  video.paused=false;
+  await state.select(60);
+  await flush();
+  assert.deepEqual(requests,[0,1]);
+  assert.equal(state.takeovers,0);
+  video.playbackRate=3;
+  video.currentTime=6.25;
+  video.readyState=2;
+  video.dispatchEvent(new Event('waiting'));
+  assert.equal(state.phase,'buffering');
+  await flush();
+  assert.equal(requests[2],2);
+  assert.equal(video.currentTime,6.25);
+  assert.equal(video.playbackRate,3);
+  assert.equal(video.paused,false);
+  assert.equal(video.src,'blob:native');
+  assert.equal(state.restores,0);
+  video.readyState=4;
+  video.dispatchEvent(new Event('playing'));
+  assert.equal(state.phase,'on');
+  const prior=requests.length;
+  video.currentTime=36.25;
+  video.dispatchEvent(new Event('seeking'));
+  await flush();
+  assert.equal(requests[prior],18);
+  await state.select(60);
+  assert.equal(state.restores,1);
+  assert.equal(intervals.has(300),false);
+  assert.equal(video.src,'blob:native');
 });

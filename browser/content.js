@@ -59,13 +59,13 @@
   function playbackState() {
     const v = player?.video, quality = v?.getVideoPlaybackQuality?.();
     const effective = !!player?.running && !player.initializing && !v.ended &&
-      (player.surface ? player.surface.visible : player.attached && !v.seeking && v.readyState >= 2);
+      (player.attached && !v.seeking && v.readyState >= (v.paused ? 2 : 3));
     const media = player?.playingMedia();
     const actual = media?.output_rate;
-    return {site:'bilibili', phase, fps, error, detail:player?.detail, effective, available:true,
+    return {site:'bilibili', phase, fps, error, dash:!!player?.nativeClock && player.attached, detail:player?.detail, effective, available:true,
       visibleFps:effective ? media.output_fps : 0, paused:!!player?.clock?.paused,
       sourceFps:media?.source_fps, outputFps:actual ? actual.numerator / actual.denominator : media?.output_fps,
-      presentedFps:effective ? player.surface?.presentedFps ?? null : null,
+      presentedFps:effective ? player.presentedFps ?? null : null,
       ahead:v ? ahead(v) : 0, rate:player?.clock?.playbackRate,
       frames:quality?.totalVideoFrames, dropped:quality?.droppedVideoFrames};
   }
@@ -82,13 +82,13 @@
       this.identity = opened.source?.identity;
       this.clock = video();
       this.nativeClock = opened.source?.nativeClock;
-      this.video = replacing && this.nativeClock ? player.video : this.clock;
-      this.source = new MediaSource();
-      this.url = URL.createObjectURL(this.source);
+      this.video = this.clock;
+      this.source = this.nativeClock ? null : new MediaSource();
+      this.url = this.source && URL.createObjectURL(this.source);
       this.sourceClosed = () => {
         if (this.running && player === this) stop();
       };
-      this.source.addEventListener('sourceclose', this.sourceClosed);
+      this.source?.addEventListener('sourceclose', this.sourceClosed);
       this.replacing = replacing;
       this.attached = false;
       this.running = true;
@@ -148,7 +148,7 @@
       if (!this.running || this.initializing || this !== player) return;
       const visible = playbackState().visibleFps;
       if (this.shown === visible) return;
-      this.surface?.resetMeasurement?.();
+      this.presentedFps = null;
       this.shown = visible;
       this.request('session.view',{visibleFps:visible}).catch(() => {this.shown = undefined;});
     }
@@ -159,13 +159,14 @@
       // staging, suppress this lease's extra GPU prefetch, not explicit reads.
       this.request('session.pause', {paused:value || this.video.paused}).catch(() => {});
     }
-    segment(index) { return this.request('media.segment', {index}).then(bytes); }
+    payload(reply) { return this.nativeClock ? reply.base64 : bytes(reply); }
+    segment(index) { return this.request('media.segment', {index}).then(reply=>this.payload(reply)); }
     // Reuse an active MSE pipeline only when the selected source, track
     // layout and video codec agree. The codec levels themselves may differ.
     splicePoint(first, count) {
       const old = player, v = this.video, m = this.media;
       const codec = this.preferences.videoCodec === 'av1' ? 'av01.' : 'avc1.';
-      if (!this.replacing || !old?.running || old.video !== v || !this.identity ||
+      if (this.nativeClock || !this.replacing || !old?.running || old.video !== v || !this.identity ||
           old.identity !== this.identity || !old.buffer || !old.header ||
           old.source.readyState === 'closed' || v.paused || v.seeking || v.ended ||
           v.readyState < 3 || v.src !== old.url || v.srcObject || routeKey() !== originalRoute ||
@@ -269,7 +270,7 @@
     async prepare() {
       // Keep DASH playing while the GPU and network prepare the first playable range.
       const v = this.video, seconds = this.media.segment_seconds;
-      const init = this.request('media.init').then(bytes);
+      const init = this.request('media.init').then(reply=>this.payload(reply));
       const prediction = preparation(this.media, this.preferences.videoCodec);
       let lead = v.paused || !prediction.wall ? 0 : prediction.wall * v.playbackRate;
       for (let pass = 0; pass < 3 && this.running; pass++) {
@@ -327,6 +328,115 @@
       }
       if (this.running) throw Error('当前进度变化太快，请暂停片刻再选择插帧');
     }
+    dash(op, values = {}) { return call('page.dash', {value:{op,...values}}); }
+    async beginDash(prepared) {
+      const v = this.video, old = this.replacing ? player : null;
+      const probe = await call('page.probe');
+      if (!this.running) return;
+      if (probe.identity !== this.identity || video() !== v || v.mediaKeys)
+        throw Error('准备期间原视频或清晰度发生变化，请重新选择插帧');
+      if (old) {
+        old.committing = true;
+        old.generation++;
+        await old.writing;
+        if (!this.running) return;
+      }
+      const end = prepared.first + prepared.segments.length;
+      const first = Math.max(prepared.first,this.index(v.currentTime));
+      if (first >= end) throw Error('播放位置已变化，请重新选择插帧');
+      this.claiming = this.dash('start', {
+        time:v.currentTime, cut:this.boundary(first), end:this.boundary(end),
+        mime:this.created.mime_type, header:prepared.header, duration:this.media.duration_seconds,
+        parts:prepared.segments.slice(first-prepared.first)
+      });
+      await this.claiming;
+      if (!this.running) return;
+      if (old) {
+        await this.request('session.commit',{keepPicture:true});
+        if (!this.running) return;
+        old.discard();
+        player = this;
+        preparing = null;
+      }
+      this.attached = true;
+      this.initializing = false;
+      this.nextIndex = end;
+      this.listen('seeking', () => {
+        this.generation++;
+        this.nextIndex = this.lastAppended = undefined;
+        this.nextPoll = 0;
+        this.pump();
+      });
+      this.listen('waiting', () => {this.nextPoll = 0; this.status(); this.pump();});
+      this.listen('playing', () => this.status());
+      this.listen('error', () => this.failure(Error('视频轨解码失败')));
+      for (const event of ['play','pause']) this.listen(event, () =>
+        this.request('session.pause',{paused:v.paused || !!this.switching}).catch(()=>{}));
+      this.request('session.pause',{paused:v.paused}).catch(()=>{});
+      this.timer = setInterval(() => this.pump(), 300);
+      this.statusTimer = setInterval(() => this.status(), 500);
+      this.measureDash();
+      phase = 'on';
+      render();
+      this.pump();
+    }
+    measureDash() {
+      let previous;
+      const reset = () => {previous = null; this.presentedFps = null;};
+      for (const type of ['pause','waiting','seeking','ratechange']) this.listen(type,reset);
+      const measure = (now,frame) => {
+        if (!this.running) return;
+        if (!previous || now-previous.at > 3500) previous={at:now,n:frame.presentedFrames};
+        else if (now-previous.at >= 1500) {
+          this.presentedFps=Math.round((frame.presentedFrames-previous.n)*1000/(now-previous.at));
+          previous={at:now,n:frame.presentedFrames};
+        }
+        this.callback = this.video.requestVideoFrameCallback(measure);
+      };
+      this.callback = this.video.requestVideoFrameCallback?.(measure);
+    }
+    async pumpDash() {
+      if (!this.running || !this.attached || this.busy || this.committing) return;
+      this.busy = true;
+      const generation = this.generation;
+      const valid = () => this.running && !this.committing && generation === this.generation;
+      try {
+        const v = this.video, m = this.media;
+        // Keep a sequential cursor even when audio leads an exhausted video
+        // range. Deriving the next request from the clock would leave holes.
+        if (this.nextPoll > Date.now()) return;
+        while (valid()) {
+          const {end, target:siteTarget} = await this.dash('range');
+          if (!valid()) return;
+          const limit = Math.min(this.preferences.bufferSeconds, siteTarget || Infinity);
+          const target = this.switching ? Math.min(4,limit) : limit;
+          const at = this.index(end+.001);
+          const index = end > v.currentTime + .002 ? at : (this.nextIndex ?? at);
+          if (end-v.currentTime >= target || end >= m.duration_seconds-.002 ||
+              this.nextIndex === m.segment_count) {
+            this.nextPoll = Date.now() + Math.min(1500, 850 / v.playbackRate);
+            return;
+          }
+          const data = await this.segment(index);
+          if (!valid()) return;
+          this.writing = this.dash('append', {part:data,back:this.preferences.backSeconds});
+          await this.writing;
+          if (!valid()) return;
+          this.nextIndex = index + 1;
+          if (this.switching) return;
+          if (this.lastAppended === index) {
+            this.nextPoll = Date.now()+500;
+            return;
+          }
+          this.lastAppended = index;
+        }
+      } catch (cause) {
+        if (valid()) this.failure(cause);
+      } finally {
+        this.busy = false;
+        if (this.running && generation !== this.generation) this.pump();
+      }
+    }
     async begin() {
       if (!MediaSource.isTypeSupported(this.created.mime_type)) {
         throw Error(this.preferences.videoCodec === 'av1'
@@ -338,6 +448,7 @@
       if (routeKey() !== originalRoute || !this.clock.isConnected || this.clock !== video()) {
         throw Error('播放器已切换，请重新选择插帧');
       }
+      if (this.nativeClock) return this.beginDash(prepared);
       if (this.replacing) {
         const cut = this.splicePoint(prepared.first, prepared.segments.length);
         if (cut >= 0) return this.splice(prepared, cut);
@@ -356,29 +467,11 @@
         this.cancelOpen = resolve;
         this.source.addEventListener('sourceopen', resolve, {once: true});
       });
-      let saved;
-      if (this.nativeClock) {
-        const source = await call('page.probe');
-        if (!this.running) return;
-        if (source.identity !== this.identity || video() !== this.clock || this.clock.mediaKeys ||
-            (this.clock.videoWidth && (this.clock.videoWidth !== this.media.width ||
-             this.clock.videoHeight !== this.media.height)))
-          throw Error('准备期间原视频或清晰度发生变化，请重新选择插帧');
-        this.surface = globalThis.modeldVideoSurface(this.clock, {
-          nextFrame: time => this.boundary(this.index(time) + 1),
-          invalid: () => {if (this.running && player === this) stop();},
-          changed: () => {if (!this.initializing) this.status();}
-        });
-        this.video = this.surface.video;
-        this.video.src = this.url;
-        saved = {position:this.clock.currentTime, paused:this.clock.paused};
-      } else {
-        this.attached = true;
-        this.takeover = call('page.takeover', {value: {
-          url: this.url, duration: this.media.duration_seconds, identity: this.identity
-        }});
-        saved = await this.takeover;
-      }
+      this.attached = true;
+      this.takeover = call('page.takeover', {value: {
+        url: this.url, duration: this.media.duration_seconds, identity: this.identity
+      }});
+      const saved = await this.takeover;
       if (!this.running) return;
       this.listen('error', () => this.failure(Error('视频解码失败，已切回原流')));
       const timeout = setTimeout(() => this.failure(Error('浏览器未能打开插帧媒体')), 8000);
@@ -420,13 +513,8 @@
       if (range < 0 && !this.video.ended) await this.fill(this.index(target), 2);
       if (!this.running) return;
       this.timer = setInterval(() => this.pump().catch(cause => this.failure(cause)), 300);
-      if (this.surface) {
-        await this.surface.start();
-        if (!this.running) return;
-      } else {
-        if (!saved.paused) this.video.play().catch(() => {});
-        this.video.dispatchEvent(new Event('modeld.handoff'));
-      }
+      if (!saved.paused) this.video.play().catch(() => {});
+      this.video.dispatchEvent(new Event('modeld.handoff'));
       this.request('session.pause', {paused: this.video.paused}).catch(() => {});
       this.statusTimer = setInterval(() => this.status(), 500);
       phase = 'on';
@@ -438,7 +526,7 @@
       if (!this.running || this.switching) return;
       const v = this.video, playing = !v.paused && !v.ended && !v.seeking;
       const buffer = ahead(v), waiting = playing && v.readyState < 3 && buffer < 0.15;
-      const aligning = this.surface && !this.surface.visible;
+      const aligning = this.nativeClock && (v.seeking || (!v.paused && v.readyState < 3));
       const next = waiting || aligning ? 'buffering' : 'on';
       const quality = v.getVideoPlaybackQuality?.();
       const now = Date.now();
@@ -457,7 +545,7 @@
         this.sample = {at: now, frames: quality.totalVideoFrames, dropped: quality.droppedVideoFrames};
       }
       const queued = this.oldUntil && v.currentTime < this.oldUntil;
-      const detail = aligning ? '插帧同步中，继续显示原画质' : queued && !waiting ? '即将在关键帧切换'
+      const detail = aligning ? '正在等待插帧视频分段' : queued && !waiting ? '即将在关键帧切换'
         : waiting ? '正在等待插帧分段' : this.drops || '';
       if (phase !== next || this.detail !== detail) {
         phase = next; this.detail = detail; render();
@@ -498,6 +586,7 @@
       return false;
     }
     async pump() {
+      if (this.nativeClock) return this.pumpDash();
       if (!this.running || this.busy || this.committing || !this.buffer || this.source.readyState === 'closed') return;
       if (this.source.readyState === 'ended' && this.video.ended) return;
       this.busy = true;
@@ -548,24 +637,27 @@
     retire() {
       this.running = false;
       this.generation++;
-      this.source.removeEventListener('sourceclose', this.sourceClosed);
+      this.source?.removeEventListener('sourceclose', this.sourceClosed);
       this.cancelOpen?.();
       clearInterval(this.timer);
       clearInterval(this.statusTimer);
       for (const [type, handler] of this.events) this.video.removeEventListener(type, handler);
       if (this.buffer?.updating) try { this.buffer.abort(); } catch {}
-      this.surface?.destroy();
+      if (this.callback != null) this.video.cancelVideoFrameCallback?.(this.callback);
     }
     discard() {
       this.retire();
-      URL.revokeObjectURL(this.url);
+      if (this.url) URL.revokeObjectURL(this.url);
     }
     async restore() {
       this.retire();
       await this.takeover?.catch(() => {});
       try {
-        if (this.attached) await call('page.restore');
-      } finally { URL.revokeObjectURL(this.url); }
+        if (this.nativeClock && this.claiming) {
+          await this.claiming.catch(() => {});
+          await this.dash('restore');
+        } else if (this.attached) await call('page.restore');
+      } finally { if (this.url) URL.revokeObjectURL(this.url); }
     }
   }
 
@@ -576,7 +668,7 @@
     preparing = null;
     const current = player;
     player = null;
-    phase = 'closing';
+    error = ''; phase = 'closing';
     restoring = current?.restore().catch(cause => { error = cause.message; }) || Promise.resolve();
     closing = Promise.all([restoring, call('session.stop').catch(() => {})]).finally(() => {
       closing = null; restoring = null; phase = 'off'; fps = 0; render();
@@ -631,8 +723,8 @@
     originalRoute = routeKey();
     error = ''; phase = 'opening'; fps = targetFps; render();
     try {
-      const nativeClock = previous?.nativeClock ?? !!(globalThis.modeldVideoSurface &&
-        video()?.parentElement && !video().mediaKeys && document.pictureInPictureElement !== video());
+      if (video()?.mediaKeys) throw Error('受保护的视频无法插帧');
+      const nativeClock = previous?.nativeClock ?? !!video()?.parentElement;
       const opened = await call('session.open', {targetFps, replace:previous?.created.id, nativeClock});
       if (current !== epoch) return;
       if (previous) replacementId = opened.created.id;
@@ -643,8 +735,14 @@
       await next.begin();
     } catch (cause) {
       if (current !== epoch) return;
+      if (previous && player === previous && previous.running && preparing?.claiming) {
+        // The shared video track may already contain the new codec's init.
+        // Restore DASH before any old-lease fragment can reach the decoder.
+        await fail(cause);
+        return;
+      }
       if (previous && player === previous && previous.running) {
-        if (cause.code === 'session_limit') {
+        if (cause.code === 'session_limit' && !previous.nativeClock) {
           // A one-slot service must go through the native stream to free its
           // slot. Keep that stream playing while preparing the new target.
           const route = routeKey(), original = video(), stopped = stop(), latest = epoch;

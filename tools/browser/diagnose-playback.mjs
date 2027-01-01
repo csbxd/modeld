@@ -129,6 +129,7 @@ export function tabStream(page = window) {
   const info = {type:'native'};
   try {
     if (page.document?.querySelector('[data-modeld-output]')?.shadowRoot?.querySelector('video') ||
+        page[Symbol.for('org.csbxd.modeld.dash.1')]?.active?.() ||
         page[Symbol.for('org.csbxd.modeld.page.v2_2_2')]?.active?.() ||
         page[Symbol.for('org.csbxd.modeld.page.v2_2')]?.active?.()) {
       const selected = page.document.querySelector('[data-modeld-fps][aria-checked="true"]');

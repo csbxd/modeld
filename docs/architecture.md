@@ -55,7 +55,9 @@ The optimized graph is specific to the checked model fingerprint. It evaluates o
 
 ## Browser handoff
 
-The extension leaves Bilibili's native quality IDs intact. The selected site player remains the master clock and plays its own audio. A muted video in a sibling shadow tree displays the interpolated picture only after a synchronized frame is ready. Seeking, network stalls or a pending quality change can temporarily reveal the native picture. For compatible 60 and 120 fps streams the same SourceBuffer switches at an overlapping future keyframe. The legacy source adapter still handles players without a suitable host element or in picture-in-picture mode.
+Bilibili keeps its native DASH player, MediaSource and audio track. The server supplies video-only fMP4 for the selected representation. The page bridge suspends only the video processor's requests and writes the new initialization and media segments to its existing SourceBuffer. A sequential cursor tracks the next segment independently of the audio clock, and explicit seeks invalidate pending reads. Browser decoding, waiting, playback rate and presentation all use the original media element.
+
+The bridge saves the video adaptation setting and restores the native initialization at a DASH segment boundary where possible. It releases the video processor on exit. These integration points depend on Bilibili's player implementation.
 
 YouTube and generic playback are separate optional grants. The site continues to feed its own MediaSource. A bounded in-page cache collects supported clear, single-video-track MP4 and WebM windows. Complete adjacent GOPs with matching initialization and verified timestamps may supply the next keyframe to interpolate the last interval. Public progressive MP4 files on generic sites use anonymous range reads and a video-only remux. All window requests use the authenticated browser fragment API. Output PTS are local to a window and mapped to the native player timeline when appended. No URL extractor or account integration is required.
 

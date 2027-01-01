@@ -1,0 +1,26 @@
+{
+  "version": "2.3.5",
+  "date": "2027-01-01",
+  "browser": "Chrome on Linux, isolated test profile",
+  "bilibili": {
+    "scope": "Development build, publicly playable 640x360 video at 30 fps in a signed-out profile. No authenticated 1080p Bilibili playback was tested.",
+    "bvid": "BV1ziyPzgEF6",
+    "native_baseline": "In fixed quality, starvation produced waiting while paused stayed false. Native Auto enabled adaptive quality. Holding ArrowRight selected 3x and releasing it restored 1x.",
+    "same_video_and_source": true,
+    "second_video_overlay": false,
+    "tested_transitions": ["60 to 120", "120 to 60", "60 to native"],
+    "events_during_transition_run": {"pause": 0, "seeking": 0, "emptied": 0, "waiting": 0},
+    "speed": "At 60 fps the long right-arrow test went from 1x to 3x and back without a source reload. At 120 fps the 3x stress test included waiting and playing events while paused stayed false.",
+    "ended_at_seconds": 1567.8,
+    "seek_after_end_seconds": 20
+  },
+  "separate_1080p_check": {
+    "scope": "Standalone MediaSource fixture using a simulated DASH processor and 1920x1080 60 fps synthetic H.264 and AV1 clips rendered by modeld 2.3.4. This measures playback behavior, not sustained server throughput.",
+    "rate_during_starvation": 3,
+    "playhead_while_starved_seconds": [7.88, 7.88],
+    "paused_while_starved": false,
+    "playhead_after_refill_seconds": 8.94,
+    "same_source": true
+  },
+  "release_checks": {"ctest_protocol": 1, "node_tests_passed": 170, "node_tests_failed": 0}
+}

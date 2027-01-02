@@ -8,7 +8,7 @@
   const currentVideo = () => document.querySelector('#movie_player video.html5-main-video');
   const route = () => location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null;
   const delay = ms => new Promise(resolve => setTimeout(resolve,ms));
-  const supported = v => v?.isConnected && !v.mediaKeys && v.videoWidth && !v.srcObject &&
+  const supported = v => v?.isConnected && !v.ended && !v.mediaKeys && v.videoWidth && !v.srcObject &&
     Math.max(v.videoWidth,v.videoHeight) <= 1920 && Math.min(v.videoWidth,v.videoHeight) <= 1080 &&
     Number.isFinite(v.duration) && v.duration > 0 && v.duration <= 604800 &&
     (!youtube || (route() && currentVideo() === v && !v.closest('.ad-showing,.ad-interrupting,.ytp-live')));
@@ -79,6 +79,9 @@
       this.active = true;
       this.generation = 0;
       this.keys = [];
+      clock.addEventListener('ended', () => {
+        if (clock.ended) this.cancel();
+      }, {signal:this.controller.signal});
       clock.addEventListener('seeking', () => {
         this.generation++;
         this.planned = this.partEnd = undefined;

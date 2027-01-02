@@ -661,9 +661,21 @@
     }
   }
 
+  // The last segment can be buffered long before playback ends. Watch the
+  // actual player, including while the first remote open is still pending.
+  let watchedVideo;
+  function playbackEnded() {
+    if (watchedVideo?.ended) stop();
+  }
+  function watchEnd(v) {
+    watchedVideo?.removeEventListener('ended', playbackEnded);
+    watchedVideo = v;
+    watchedVideo?.addEventListener('ended', playbackEnded);
+  }
   async function stop() {
     epoch++;
     if (closing) return closing;
+    watchEnd(null);
     preparing?.discard();
     preparing = null;
     const current = player;
@@ -716,6 +728,12 @@
       await stopped;
       if (epoch !== latest || route !== routeKey() || original !== video()) return;
     }
+    const clock = video();
+    if (clock?.ended) {
+      if (player) await stop();
+      return;
+    }
+    watchEnd(clock);
     const previous = player;
     previous?.hold(true);
     const current = ++epoch;
@@ -723,10 +741,11 @@
     originalRoute = routeKey();
     error = ''; phase = 'opening'; fps = targetFps; render();
     try {
-      if (video()?.mediaKeys) throw Error('受保护的视频无法插帧');
-      const nativeClock = previous?.nativeClock ?? !!video()?.parentElement;
+      if (clock?.mediaKeys) throw Error('受保护的视频无法插帧');
+      const nativeClock = previous?.nativeClock ?? !!clock?.parentElement;
       const opened = await call('session.open', {targetFps, replace:previous?.created.id, nativeClock});
       if (current !== epoch) return;
+      if (clock !== video() || clock?.ended) return stop();
       if (previous) replacementId = opened.created.id;
       if (opened.created.manifest.media.output_fps !== targetFps) throw Error('插帧帧率与所选档位不一致');
       const next = new Playback(opened, !!previous);
@@ -790,6 +809,7 @@
   const maintenance = setInterval(() => {
     if (!chrome.runtime?.id) {
       clearInterval(maintenance);
+      watchEnd(null);
       epoch++;
       player?.discard();
       preparing?.discard();
@@ -797,7 +817,7 @@
       return;
     }
     menu.mount();
-    if (phase !== 'off' && (routeKey() !== originalRoute ||
+    if (phase !== 'off' && (watchedVideo?.ended || routeKey() !== originalRoute ||
         (player && (!player.clock.isConnected || player.clock !== video())))) stop();
   }, 1000);
   window.addEventListener('modeld.native-source-change', () => { if (phase !== 'off') stop(); });

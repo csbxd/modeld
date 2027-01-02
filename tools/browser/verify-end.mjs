@@ -68,7 +68,7 @@ try {
   }
   report.ended = await evaluate(snapshot);
   assert.equal(report.ended.ended, true);
-  assert.equal(report.ended.state, 'on');
+  await until(async () => (await evaluate(snapshot)).state === 'off', 'automatic session release');
   await sleep(3000);
   report.stableEnd = await evaluate(snapshot);
   assert.equal(report.stableEnd.ended, true);
@@ -83,7 +83,11 @@ try {
   await sleep(4000);
   report.continued = await evaluate(snapshot);
   assert(report.continued.time - report.replayed.time > 3);
-  assert(report.continued.frames - report.replayed.frames > 180);
+  assert.equal(report.continued.state, 'off');
+  assert(report.continued.frames > report.replayed.frames);
+  await evaluate(() => document.querySelector('[data-modeld-fps="60"]').click());
+  await until(async () => (await evaluate(snapshot)).state === 'on', 'fresh session after replay');
+  report.reopened = await evaluate(snapshot);
   await evaluate(() => window.player.pause());
   report.normal = await evaluate(layout);
   sameMenu(report.normal);

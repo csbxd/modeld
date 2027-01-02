@@ -118,6 +118,8 @@ MODELD_BROWSER_HOST="$PWD/build-browser/modeld-browser-host" node --test tests/*
 
 Chrome 开发测试使用独立 profile、开发者模式和 unpacked 扩展。打开测试视频后运行 `node tools/browser/verify.mjs CHROME_PROFILE REPORT_DIRECTORY BVID 60,120 1`，通过实际鼠标事件选择档位，检查时间推进、帧数、倍速、原控制条暂停和定位，再点原生画质恢复。最后两个参数可改为 `60 2` 验证二倍速。还可追加一个原生画质 ID，例如 `60 2 0` 验证从插帧切回“自动”。正式安装使用已签名 CRX，无需开启开发者模式。
 
+播放结束时扩展自动关闭插帧并释放服务端会话。手动暂停或提前缓冲到片尾不会释放会话。B 站重播时使用原生画质，可以重新选择插帧档位。
+
 对已打开的测试视频运行 `node tools/browser/verify-end.mjs CHROME_PROFILE REPORT_DIRECTORY BVID`，可验证片尾结束、结束后向未缓冲位置定位、原生清晰度菜单和全屏切换。请选择独立视频，例如 `BV1uE411a7UM`。合集可能在结束时自动切换下一集。旧版外部按钮的回归记录在 `docs/validation-2.1.1-browser.json`。
 
 在独立测试 profile 中运行 `node tools/browser/verify-page.mjs CHROME_PROFILE REPORT_DIRECTORY BVID`，会新建测试页，检查页面初始化、开启插帧后延迟加载评论、两次开关后的节点身份和顺序、播放器外 DOM 变更、音量和倍速保留，以及网页全屏切换。测试 GPU 会话使用该 profile 注册的 native host 配置。旧版页面回归记录在 `docs/validation-2.1.2-browser.json`。

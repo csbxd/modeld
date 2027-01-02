@@ -963,3 +963,89 @@ test('Bilibili uses native waiting at 3x, fills a video gap in order and follows
   assert.equal(intervals.has(300),false);
   assert.equal(video.src,'blob:native');
 });
+
+test('playback end releases the session once, leaving native replay and a fresh open available', async () => {
+  for (const dash of [true, false]) {
+    const {state, video, flush} = playback({dash});
+    const stops = () => state.calls.filter(c => c.type === 'session.stop').length;
+    await state.select(60);
+    await flush();
+    video.dispatchEvent(new Event('pause'));
+    await flush();
+    assert.equal(stops(), 0);
+    video.currentTime = 6;
+    video.ended = true;
+    video.dispatchEvent(new Event('ended'));
+    video.dispatchEvent(new Event('ended'));
+    await flush();
+    assert.equal(stops(), 1);
+    assert.equal(state.restores, 1);
+    assert.equal(state.phase, 'off');
+    await state.select(60);
+    assert.equal(state.opens, 1);
+    video.currentTime = 0;
+    video.ended = false;
+    video.dispatchEvent(new Event('play'));
+    await state.select(60);
+    assert.equal(state.phase, 'on');
+    assert.equal(state.opens, 2);
+  }
+});
+
+test('ending during an initial open or rate switch cancels the pending session', async () => {
+  for (const replacing of [false, true]) {
+    const {state, video, flush} = playback({dash:true, mediaDuration:80});
+    if (replacing) await state.select(60);
+    let resolve;
+    state.holdOpen = new Promise(done => {resolve = done;});
+    const pending = state.select(120);
+    video.ended = true;
+    video.dispatchEvent(new Event('ended'));
+    resolve();
+    await pending;
+    await flush();
+    assert.equal(state.phase, 'off');
+    assert.equal(state.calls.filter(c => c.type === 'session.stop').length, 1);
+    assert.equal(state.restores, Number(replacing));
+    assert(!state.calls.some(c => c.type === 'session.commit'));
+  }
+});
+
+test('windowed playback stops its pending run when the original video ends', async () => {
+  for (const youtube of [true, false]) {
+    const clock = Object.assign(new EventTarget(), {
+      isConnected:true, videoWidth:1280, videoHeight:720, duration:60,
+      currentSrc:'blob:native', closest:() => null
+    });
+    const calls = [];
+    let start;
+    const context = {
+      location:{hostname:youtube ? 'www.youtube.com' : 'example.com',pathname:'/watch',search:'?v=test'},
+      document:Object.assign(new EventTarget(), {querySelector:() => clock}),
+      window:new EventTarget(), URLSearchParams, AbortController, MediaSource:EventTarget,
+      URL:{createObjectURL:() => 'blob:output',revokeObjectURL() {}},
+      crypto:{randomUUID:() => 'test'}, setInterval() {}, clearInterval() {},
+      modeldQualityMenu(select) {
+        start = () => select(60);
+        return {mount() {},update() {}};
+      },
+      modeldUniversal(select) {
+        start = () => select(clock,{signal:new AbortController().signal});
+        return {mount() {}};
+      },
+      chrome:{runtime:{id:'test', onMessage:{addListener() {}}, async sendMessage(message) {
+        calls.push(message.type);
+        if (message.type === 'stream.begin') return new Promise(() => {});
+        return {ok:true,value:{targetFps:60}};
+      }}}
+    };
+    vm.runInNewContext(fs.readFileSync(new URL('../browser/stream.js',import.meta.url),'utf8'),context);
+    assert.equal(await start(), true);
+    clock.dispatchEvent(new Event('pause'));
+    assert.equal(calls.at(-1), 'stream.begin');
+    clock.ended = true;
+    clock.dispatchEvent(new Event('ended'));
+    assert.equal(calls.at(-1), 'stream.stop');
+    assert.equal(await start(), false);
+  }
+});
